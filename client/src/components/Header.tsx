@@ -66,7 +66,7 @@ export function Header({
           <div>
             <div className="flex items-center gap-1.5">
               <span className="font-display text-lg font-extrabold tracking-tight bg-gradient-to-r from-violet-600 via-fuchsia-500 to-cyan-500 bg-clip-text text-transparent">
-                QR_it
+                QR it
               </span>
               <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                 Free

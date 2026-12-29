@@ -1,4 +1,4 @@
-# QR_it — Free SaaS QR Code Generator
+# QR it — Free SaaS QR Code Generator
 
 A modern, vibrant full-stack web SaaS application for generating, customizing, saving, and downloading QR codes.
 

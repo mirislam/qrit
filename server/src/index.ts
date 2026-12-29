@@ -62,7 +62,7 @@ async function bootstrap() {
   }
 
   app.listen(config.port, () => {
-    console.log(`[server] QR_it API listening on http://localhost:${config.port}`);
+    console.log(`[server] QR it API listening on http://localhost:${config.port}`);
     console.log(`[storage] Local image directory: ${config.storageDir}`);
   });
 }

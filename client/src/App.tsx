@@ -190,7 +190,7 @@ export default function App() {
 
       <footer className="border-t border-[var(--border-subtle)] py-5 text-center text-xs text-[var(--text-secondary)]">
         <p>
-          QR_it · Free QR Code Generator · Up to {quotaLimit} saved codes per Google
+          QR it · Free QR Code Generator · Up to {quotaLimit} saved codes per Google
           account · Stored securely with MySQL &amp; local file storage
         </p>
       </footer>

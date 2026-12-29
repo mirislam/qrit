@@ -66,7 +66,7 @@ export function AdBanner() {
                 Ad
               </span>
               <span className="hidden sm:inline">
-                Google AdSense responsive top banner slot — keeps QR_it free for everyone.
+                Google AdSense responsive top banner slot — keeps QR it free for everyone.
               </span>
               <span className="sm:hidden">Google AdSense Banner Slot</span>
             </div>
