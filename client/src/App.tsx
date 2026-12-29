@@ -156,7 +156,7 @@ export default function App() {
         <LoginGate />
       ) : (
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 sm:py-9">
-          {activeTab === 'generator' && (
+          <div hidden={activeTab !== 'generator'}>
             <GeneratorView
               quotaCount={quotaCount}
               quotaLimit={quotaLimit}
@@ -164,7 +164,7 @@ export default function App() {
               onOpenSaved={() => setActiveTab('saved')}
               onNotify={notify}
             />
-          )}
+          </div>
 
           {activeTab === 'saved' && (
             <SavedCodesView
