@@ -3,7 +3,6 @@ import {
   Download,
   History,
   ImagePlus,
-  QrCode,
   ShieldCheck,
   Sparkles,
   Wrench,
@@ -95,9 +94,11 @@ export function LoginGate() {
           <div className="glass-card relative overflow-hidden rounded-3xl p-7 shadow-xl shadow-violet-500/10 sm:p-8">
             <div className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-gradient-to-br from-violet-500/25 to-cyan-500/25 blur-2xl" />
             <div className="relative">
-              <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 via-fuchsia-500 to-cyan-500 text-white shadow-lg shadow-violet-500/30">
-                <QrCode className="h-7 w-7" />
-              </div>
+              <img
+                src="/logo-icon.png"
+                alt="QR it logo"
+                className="mb-5 h-14 w-14 rounded-2xl object-cover shadow-lg shadow-pink-500/25"
+              />
 
               <h2 className="font-display text-2xl font-extrabold tracking-tight">
                 Sign in to start generating

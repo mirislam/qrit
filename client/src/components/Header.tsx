@@ -4,7 +4,6 @@ import {
   History,
   LogOut,
   Moon,
-  QrCode,
   Sparkles,
   Sun,
 } from 'lucide-react';
@@ -59,9 +58,11 @@ export function Header({
           onClick={() => onTabChange('generator')}
           className="group flex items-center gap-2.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded-xl"
         >
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 via-fuchsia-500 to-cyan-500 text-white shadow-lg shadow-violet-500/25 transition-transform duration-200 group-hover:scale-105">
-            <QrCode className="h-5 w-5" />
-          </div>
+          <img
+            src="/logo-icon.png"
+            alt="QR it logo"
+            className="h-10 w-10 rounded-xl object-cover shadow-lg shadow-pink-500/20 transition-transform duration-200 group-hover:scale-105"
+          />
           <div>
             <div className="flex items-center gap-1.5">
               <span className="font-display text-lg font-extrabold tracking-tight bg-gradient-to-r from-violet-600 via-fuchsia-500 to-cyan-500 bg-clip-text text-transparent">
