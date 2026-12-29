@@ -1,0 +1,30 @@
+import dotenv from 'dotenv';
+import path from 'node:path';
+
+dotenv.config();
+
+const parseBoolean = (value: string | undefined, fallback = false): boolean => {
+  if (!value) return fallback;
+  return value.toLowerCase() === 'true' || value === '1';
+};
+
+export const config = {
+  port: Number(process.env.PORT ?? 4000),
+  clientOrigin: process.env.CLIENT_ORIGIN ?? 'http://localhost:5173',
+  maxQrCodes: Math.max(1, Number(process.env.MAX_QR_CODES ?? 50)),
+  storageDir: path.resolve(process.cwd(), process.env.STORAGE_DIR ?? './storage'),
+  db: {
+    host: process.env.DB_HOST ?? '127.0.0.1',
+    port: Number(process.env.DB_PORT ?? 3306),
+    user: process.env.DB_USER ?? 'root',
+    password: process.env.DB_PASSWORD ?? '',
+    database: process.env.DB_NAME ?? 'qr_it',
+  },
+  firebase: {
+    projectId: process.env.FIREBASE_PROJECT_ID ?? '',
+    clientEmail: process.env.FIREBASE_CLIENT_EMAIL ?? '',
+    privateKey: (process.env.FIREBASE_PRIVATE_KEY ?? '').replace(/\\n/g, '\n'),
+    googleApplicationCredentials: process.env.GOOGLE_APPLICATION_CREDENTIALS ?? '',
+  },
+  devAuthBypass: parseBoolean(process.env.DEV_AUTH_BYPASS, false),
+} as const;

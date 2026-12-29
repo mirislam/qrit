@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+@custom-variant dark {
+  &:where(:root:has(> head > meta[name="color-scheme"][content="dark"]) *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not(:has(> head > meta[name="color-scheme"][content="light"])) *) {
+      @slot;
+    }
+  }
+}
+
+:root {
+  color-scheme: light dark;
+  --surface-canvas: light-dark(#f8f7ff, #090913);
+  --surface-card: light-dark(rgba(255, 255, 255, 0.88), rgba(18, 19, 34, 0.82));
+  --surface-elevated: light-dark(#ffffff, #17182c);
+  --surface-muted: light-dark(#f1effb, #1d1f38);
+  --border-subtle: light-dark(rgba(99, 102, 241, 0.14), rgba(129, 140, 248, 0.18));
+  --text-primary: light-dark(#14142b, #f3f4ff);
+  --text-secondary: light-dark(#525474, #a4a8cb);
+  --accent-primary: light-dark(#6d28d9, #a78bfa);
+  --accent-secondary: light-dark(#0891b2, #22d3ee);
+  --accent-pink: light-dark(#db2777, #f472b6);
+  font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+body {
+  background-color: var(--surface-canvas);
+  color: var(--text-primary);
+  min-height: 100vh;
+  background-image:
+    radial-gradient(circle at 12% 8%, light-dark(rgba(124, 58, 237, 0.12), rgba(124, 58, 237, 0.22)), transparent 36%),
+    radial-gradient(circle at 88% 12%, light-dark(rgba(6, 182, 212, 0.11), rgba(6, 182, 212, 0.18)), transparent 38%),
+    radial-gradient(circle at 50% 95%, light-dark(rgba(236, 72, 153, 0.08), rgba(236, 72, 153, 0.14)), transparent 42%);
+  background-attachment: fixed;
+}
+
+h1, h2, h3, .font-display {
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+}
+
+/* Surface helpers */
+.glass-card {
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.checkerboard-bg {
+  background-color: light-dark(#ffffff, #121325);
+  background-image:
+    linear-gradient(45deg, light-dark(#f1effa, #1b1d35) 25%, transparent 25%),
+    linear-gradient(-45deg, light-dark(#f1effa, #1b1d35) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, light-dark(#f1effa, #1b1d35) 75%),
+    linear-gradient(-45deg, transparent 75%, light-dark(#f1effa, #1b1d35) 75%);
+  background-size: 20px 20px;
+  background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+}
+
+/* Modern modal dialog scroll containment (per Modern Web Guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(8, 8, 20, 0.58);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
