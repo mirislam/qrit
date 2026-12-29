@@ -2,6 +2,30 @@
 
 A modern, vibrant full-stack web SaaS application for generating, customizing, saving, and downloading QR codes.
 
+## Demo & Screenshots
+
+### End-to-End Walkthrough
+
+![QR it Walkthrough Demo](docs/media/demo-walkthrough.gif)
+
+### Live Style, Color & Logo Customization
+
+![QR it Style Customization Demo](docs/media/demo-styles.gif)
+
+### Screenshots
+
+| Generator (Light Mode) | Generator (Dark Mode) |
+| --- | --- |
+| ![Generator Light Mode](docs/media/generator-light.png) | ![Generator Dark Mode](docs/media/generator-dark.png) |
+
+| My Saved QR Codes (50-slot quota) | Generation History |
+| --- | --- |
+| ![My Saved QR Codes](docs/media/saved-codes.png) | ![Generation History](docs/media/history.png) |
+
+| Google Sign-In Gate |
+| --- |
+| ![Google Sign-In Gate](docs/media/login-gate.png) |
+
 ## Features
 
 - **Google Authentication (Firebase Auth)** — Login required to prevent abuse (free service, no billing).
