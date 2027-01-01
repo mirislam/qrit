@@ -12,9 +12,8 @@ async function bootstrap() {
     );
   }
 
-  const host = config.devAuthBypass ? '127.0.0.1' : undefined;
-  app.listen({ port: config.port, host }, () => {
-    console.log(`[server] QR it API listening on http://localhost:${config.port}`);
+  app.listen({ port: config.port, host: config.host }, () => {
+    console.log(`[server] QR it API listening on ${config.host} port ${config.port}`);
     console.log(`[storage] Local image directory: ${config.storageDir}`);
   });
 }

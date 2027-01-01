@@ -11,6 +11,9 @@ import qrCodesRouter from './routes/qrcodes.js';
 
 export const app = express();
 
+// Only a same-host reverse proxy may supply the original client and scheme.
+app.set('trust proxy', 'loopback');
+
 app.use(
   helmet({
     crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },

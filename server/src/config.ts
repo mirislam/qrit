@@ -19,6 +19,7 @@ if (!Number.isSafeInteger(maxQrCodes) || maxQrCodes < 1) {
 }
 
 export const config = {
+  host: devAuthBypass ? '127.0.0.1' : process.env.HOST?.trim() || '127.0.0.1',
   port: Number(process.env.PORT ?? 4000),
   clientOrigin: process.env.CLIENT_ORIGIN ?? 'http://localhost:5173',
   maxQrCodes,

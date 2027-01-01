@@ -18,7 +18,7 @@ const ids = new Map([['A', 'ownerA'], ['B', 'ownerB'], ['case', 'ownera']]);
 // Never use app database credentials. Only enable DB tests with an explicit
 // local disposable socket. Keep token verification at the Firebase boundary.
 Object.assign(process.env, {
-  NODE_ENV: 'production', DEV_AUTH_BYPASS: 'false', DB_NAME: database,
+  NODE_ENV: 'production', DEV_AUTH_BYPASS: 'false', DB_NAME: database, HOST: '',
   MAX_QR_CODES: '50', DB_USER: 'root', DB_PASSWORD: '', GOOGLE_APPLICATION_CREDENTIALS: '',
 });
 admin.initializeApp({ projectId: 'test-only' });
@@ -53,11 +53,27 @@ test('protected API', async t => {
   process.env.STORAGE_DIR = storage;
   t.after(() => rm(storage, { recursive: true, force: true }));
   const { app } = await import('../server/dist/app.js');
+  const { config } = await import('../server/dist/config.js');
+  assert.equal(config.host, '127.0.0.1');
   const { sanitizeSvg, decodeLogoDataUrl } = await import('../server/dist/services/storage.js');
-  const server = app.listen(0, '127.0.0.1');
+  const server = app.listen(0, config.host);
   await once(server, 'listening');
   t.after(() => server.close());
   const base = 'http://127.0.0.1:' + server.address().port + '/api/';
+  await t.test('only loopback proxies can supply client IP and HTTPS scheme', async () => {
+    assert.equal(app.get('trust proxy fn')('192.0.2.20'), false);
+    app.get('/api/test-proxy', (req, res) => {
+      res.json({ ip: req.ip, secure: req.secure, hostname: req.hostname });
+    });
+    const response = await fetch(base + 'test-proxy', { headers: {
+      'X-Forwarded-For': '192.0.2.5, 203.0.113.7',
+      'X-Forwarded-Proto': 'https',
+      'X-Forwarded-Host': 'qrit.snjent.com',
+    } });
+    assert.deepEqual(await response.json(), {
+      ip: '203.0.113.7', secure: true, hostname: 'qrit.snjent.com',
+    });
+  });
   const request = (url, token, method = 'GET', body) => fetch(base + url, {
     method, headers: { ...(token && { Authorization: 'Bearer ' + token }), 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body),

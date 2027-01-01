@@ -4,6 +4,8 @@ The intended public origin is `https://qrit.snjent.com`. Local verification does
 
 ## Routing and build
 
+Express listens on `127.0.0.1:4000` by default. Proxy the entire site from Apache on the same host. Preserve the public Host header, discard incoming client-supplied forwarding headers and have Apache supply the client IP, original host and HTTPS scheme. Express trusts forwarding headers only from loopback. The server accepts `HOST` and `PORT` overrides. Development auth bypass always binds to loopback.
+
 - `client/site/pages.ts` defines the generator, eight preset tools, logo and SVG tools, two guides, four information pages and two account shells. The Vite plugin produces HTML per route, Open Graph metadata, JSON-LD, a 17-URL sitemap, robots.txt and a routing manifest. The interactive bundle loads only where needed.
 - `server/src/site.ts` serves the build beside the API. It redirects the generic generator alias, the www host alias and known trailing-slash or index.html URLs. Unrecognized paths return 404. The account shells have noindex headers and metadata. Firebase authorization protects account data independently.
 - Use Node 24.12 or newer for the locked runtime dependencies. Install with `npm ci`, `npm --prefix client ci` and `npm --prefix server ci`. Configure the environment from the examples. Keep both bypass flags off and set `NODE_ENV=production` on the server. Configure `CLIENT_ORIGIN=https://qrit.snjent.com` and authorize the domain for Firebase sign-in.
