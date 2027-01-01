@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+case "${1:-}" in
+  start|stop|restart|status) exec systemctl "$1" qrit.service ;;
+  logs) exec journalctl -u qrit.service -n 100 -f ;;
+  health) exec docker inspect --format '{{.State.Health.Status}}' qrit ;;
+  *) echo "Usage: qritctl start|stop|restart|status|logs|health" >&2; exit 2 ;;
+esac

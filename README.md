@@ -133,3 +133,7 @@ npm run start
 ## License
 
 This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+
+## Docker deployment
+
+See the [Ubuntu installation, systemd startup and image publishing guide](deploy/ubuntu/README.md).
