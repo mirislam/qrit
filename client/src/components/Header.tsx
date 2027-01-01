@@ -80,7 +80,12 @@ export function Header({
           </div>
         </button>
 
-        {/* Nav tabs (only when signed in) */}
+        {!user && (
+          <nav className="header-links" aria-label="Explore">
+            <a href={activeTab === 'generator' ? '#tools' : '/#tools'}>QR tools</a>
+            <a href={activeTab === 'generator' ? '#guides' : '/#guides'}>Guides</a>
+          </nav>
+        )}
         {user && (
           <nav
             aria-label="Primary navigation"
@@ -183,7 +188,10 @@ export function Header({
               </span>
               <button
                 type="button"
-                onClick={signOut}
+                onClick={() => {
+                  if (document.getElementById('root')?.dataset.preset) onTabChange('generator');
+                  void signOut();
+                }}
                 title="Sign out"
                 aria-label="Sign out"
                 className="ml-0.5 rounded-lg p-1 text-[var(--text-secondary)] transition hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"

@@ -9,6 +9,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.2",
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.2",
     "firebase": "^11.4.0",
     "image-size": "^2.4.0",
     "lucide-react": "^0.477.0",

@@ -1,3 +1,5 @@
+import { mountSite } from './site.js';
+import { mutationLimit } from './middleware/mutationLimit.js';
 import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
@@ -11,6 +13,7 @@ export const app = express();
 
 app.use(
   helmet({
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
     crossOriginResourcePolicy: { policy: 'cross-origin' },
   })
 );
@@ -29,8 +32,6 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: '8mb' }));
-
 app.get('/api/health', async (_req: Request, res: Response) => {
   const dbOk = await checkDbHealth();
   res.status(dbOk ? 200 : 503).json({
@@ -42,8 +43,10 @@ app.get('/api/health', async (_req: Request, res: Response) => {
   });
 });
 
-app.use('/api/qrcodes', requireAuth, qrCodesRouter);
+app.use('/api/qrcodes', requireAuth, mutationLimit(), express.json({ limit: '8mb' }), qrCodesRouter);
 app.use('/api/history', requireAuth, historyRouter);
+
+mountSite(app, process.env.CLIENT_DIST_DIR);
 
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   const status = 'status' in err ? err.status : null;

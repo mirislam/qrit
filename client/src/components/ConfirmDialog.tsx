@@ -113,9 +113,9 @@ export function ConfirmDialog({
           <AlertTriangle className="h-5 w-5" />
         </div>
         <div className="flex-1">
-          <h1 id={titleId} className="font-display text-lg font-bold leading-snug">
+          <h2 id={titleId} className="font-display text-lg font-bold leading-snug">
             {title}
-          </h1>
+          </h2>
           <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
             {description}
           </p>

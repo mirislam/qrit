@@ -61,7 +61,7 @@ test('guest generator and downloads', async t => {
   page.on('pageerror', err => errors.push(err.message));
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
-    if (url.hostname === 'test.invalid' && /^\/(assets\/[\w.-]+|logo-icon.png)?$/.test(url.pathname)) {
+    if (url.hostname === 'test.invalid' && /^\/(assets\/[\w.-]+|logo-icon.png|theme.js)?$/.test(url.pathname)) {
       return route.fulfill({ path: (process.env.QR_TEST_CLIENT || 'client/dist') + (url.pathname === '/' ? '/index.html' : url.pathname) });
     }
     if (url.hostname !== 'fonts.googleapis.com') requests.push(url.pathname);
@@ -70,7 +70,7 @@ test('guest generator and downloads', async t => {
   await page.goto('https://test.invalid');
   await page.getByAltText('Live QR code preview').waitFor();
   await page.addScriptTag({ path: 'node_modules/jsqr/dist/jsQR.js' });
-  assert.equal(await page.getByRole('navigation').count(), 0);
+  assert.equal(await page.getByRole('navigation', { name: 'Primary navigation' }).count(), 0);
   assert.equal(await page.getByLabel('Sponsored advertisement').count(), 0);
   assert.deepEqual(requests, []);
   page.on('request', req => {
@@ -205,7 +205,7 @@ test('sign-in preserves a guest draft, Save needs consent, logout resets it', as
   await button('Sign out').click();
   await button('Wi-Fi').click();
   assert.equal(await page.locator('#wifi-pass').inputValue(), '');
-  assert.equal(await page.getByRole('navigation').count(), 0);
+  assert.equal(await page.getByRole('navigation', { name: 'Primary navigation' }).count(), 0);
   assert.equal(await page.getByLabel('Logo size').count(), 0);
   assert.equal(await page.getByText(/private-test/).count(), 0);
 });

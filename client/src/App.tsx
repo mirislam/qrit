@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useState } from 'react';
 import { GeneratorView } from './components/GeneratorView';
 import { Header } from './components/Header';
@@ -14,7 +15,16 @@ import {
   listQrCodes,
   type CreateQrCodeInput,
 } from './lib/api';
-import type { ActiveTab, HistoryEntry, SavedQrCode, ToastMessage } from './types';
+import type { ActiveTab, PresetType, HistoryEntry, SavedQrCode, ToastMessage } from './types';
+
+const root = document.getElementById('root')!;
+const startingPreset = root.dataset.preset as PresetType | undefined;
+const generatorPath = startingPreset ? location.pathname : '/';
+const currentTab = (): ActiveTab => {
+  if (location.pathname === '/app/saved') return 'saved';
+  if (location.pathname === '/app/history') return 'history';
+  return 'generator';
+};
 
 export default function App() {
   const { user } = useAuth();
@@ -31,7 +41,23 @@ export default function App() {
 function Workspace() {
   const { user, loading } = useAuth();
   const [showLogin, setShowLogin] = useState(false);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('generator');
+  const [activeTab, selectTab] = useState(currentTab);
+  function setActiveTab(tab: ActiveTab) {
+    if (tab === 'generator' && !startingPreset) {
+      location.assign('/');
+      return;
+    }
+    const path = tab === 'generator' ? generatorPath : '/app/' + tab;
+    if (location.pathname !== path) history.pushState(null, '', path);
+    selectTab(tab);
+    window.scrollTo(0, 0);
+  }
+
+  useEffect(() => {
+    const onPop = () => selectTab(currentTab());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   const [savedItems, setSavedItems] = useState<SavedQrCode[]>([]);
   const [quotaCount, setQuotaCount] = useState(0);
@@ -149,19 +175,30 @@ function Workspace() {
   );
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <Header
+    <div data-tab={activeTab}>
+      {createPortal(<Header
         onSignIn={() => setShowLogin(true)}
         activeTab={activeTab}
         onTabChange={setActiveTab}
         quotaCount={quotaCount}
         quotaLimit={quotaLimit}
-      />
+      />, document.getElementById('site-header')!)}
 
       {!user && showLogin && <LoginGate onClose={() => setShowLogin(false)} />}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 sm:py-9">
+      {activeTab !== 'generator' && !user && (
+        <section className="glass-card mx-auto max-w-lg space-y-4 rounded-3xl p-8 text-center">
+          <h1 className="text-2xl font-bold">{activeTab === 'saved' ? 'My Saved QR Codes' : 'Generation History'}</h1>
+          <p>{loading ? 'Checking sign-in…' : 'Sign in to open your account.'}</p>
+          <button disabled={loading} onClick={() => setShowLogin(true)} className="rounded-xl bg-violet-600 px-5 py-3 font-semibold text-white">
+            Sign in to continue
+          </button>
+          <a className="block underline" href="/">Open the free generator</a>
+        </section>
+      )}
+      {startingPreset && (
         <div hidden={activeTab !== 'generator'}>
           <GeneratorView
+            initialPreset={startingPreset}
             quotaCount={quotaCount}
             quotaLimit={quotaLimit}
             signedIn={Boolean(user)}
@@ -172,35 +209,27 @@ function Workspace() {
             onNotify={notify}
           />
         </div>
+      )}
 
-        {user && activeTab === 'saved' && (
-          <SavedCodesView
-            items={savedItems}
-            loading={loadingSaved}
-            quotaLimit={quotaLimit}
-            onDownload={handleDownloadQr}
-            onDelete={handleDeleteQr}
-            onGoToGenerator={() => setActiveTab('generator')}
-          />
-        )}
+      {user && activeTab === 'saved' && (
+        <SavedCodesView
+          items={savedItems}
+          loading={loadingSaved}
+          quotaLimit={quotaLimit}
+          onDownload={handleDownloadQr}
+          onDelete={handleDeleteQr}
+          onGoToGenerator={() => setActiveTab('generator')}
+        />
+      )}
 
-        {user && activeTab === 'history' && (
-          <HistoryView
-            items={historyItems}
-            loading={loadingHistory}
-            onRefresh={refreshHistory}
-            onDownloadById={handleDownloadById}
-          />
-        )}
-      </main>
-
-      <footer className="border-t border-[var(--border-subtle)] py-5 text-center text-xs text-[var(--text-secondary)]">
-        <p>
-          QR it · Free QR Code Generator · Up to {quotaLimit} saved codes per Google
-          account
-        </p>
-      </footer>
-
+      {user && activeTab === 'history' && (
+        <HistoryView
+          items={historyItems}
+          loading={loadingHistory}
+          onRefresh={refreshHistory}
+          onDownloadById={handleDownloadById}
+        />
+      )}
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   );

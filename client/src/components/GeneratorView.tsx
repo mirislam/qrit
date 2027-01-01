@@ -39,6 +39,7 @@ import type { CreateQrCodeInput } from '../lib/api';
 import type { DotStyle, ErrorCorrectionLevel, PresetType } from '../types';
 
 interface GeneratorViewProps {
+  initialPreset: PresetType;
   signedIn: boolean;
   checkingAuth: boolean;
   onSignIn: () => void;
@@ -85,6 +86,7 @@ const ECL_OPTIONS: Array<{ id: ErrorCorrectionLevel; label: string; desc: string
 ];
 
 export function GeneratorView({
+  initialPreset,
   signedIn,
   checkingAuth,
   onSignIn,
@@ -94,7 +96,7 @@ export function GeneratorView({
   onOpenSaved,
   onNotify,
 }: GeneratorViewProps) {
-  const [preset, setPreset] = useState<PresetType>('url');
+  const [preset, setPreset] = useState<PresetType>(initialPreset);
   const [title, setTitle] = useState('');
   const [inputs, setInputs] = useState<PresetInputs>({
     url: 'https://example.com',
@@ -244,9 +246,9 @@ export function GeneratorView({
         <div className="glass-card rounded-3xl p-5 shadow-sm sm:p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h1 className="font-display text-xl font-extrabold tracking-tight">
+              <h2 className="font-display text-xl font-extrabold tracking-tight">
                 1. Enter QR Data
-              </h1>
+              </h2>
               <p className="text-xs text-[var(--text-secondary)]">
                 Choose a preset format and fill in your content.
               </p>
