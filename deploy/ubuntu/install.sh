@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 [[ $EUID == 0 ]] || { echo "Run with sudo." >&2; exit 1; }
-image=${1:-mislam094/qrit@sha256:452285b1a3caa1fadbeca6f89421a087e3b6e1b963b6b75c0385ab279804039e}
+image=${1:-mislam094/qrit@sha256:8dc6ff3e726d2f45c671e2232e66200dab247366fe4281ca4173ac911b8d9de7}
 [[ "$image" =~ ^mislam094/qrit@sha256:[a-f0-9]{64}$ ]] || { echo "Expected mislam094/qrit@sha256:<digest>" >&2; exit 1; }
 [[ -s /etc/qrit/server.env ]] || { echo "Prepare /etc/qrit/server.env first." >&2; exit 1; }
 systemctl enable --now docker.service
