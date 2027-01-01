@@ -166,12 +166,13 @@ export const information: Page[] = [
     ],
   },
   {
-    path: '/privacy', name: 'Privacy and storage', title: 'QR Data, Account Storage and Privacy | QR_it',
-    description: 'See what stays in your browser, what Save sends to QR it and what happens to account history when you delete a design.',
-    intro: 'Making a code, downloading it and saving it to your account are separate actions.',
+    path: '/privacy', name: 'Privacy policy', title: 'Privacy Policy for QR Codes and Account Data | QR_it',
+    description: 'QR it does not sell your information to third parties. Create and download QR codes without signing in, or sign in to save them for later.',
+    intro: 'We do not sell your information to third parties. You can create, customize and download QR codes without signing in. You only need an account to save codes for later or access your saved codes and history.',
     sections: [
-      ['While you edit', 'The editor uses browser memory to create the QR and process your logo. Quick downloads use those files directly. The app does not keep a draft after refresh. A file you download stays on your device until you remove it.'],
-      ['Accounts and cloud saves', 'Google sign-in uses Firebase. Account requests store your account ID, email, display name, profile image address and login timestamps. Save sends your label, QR content, style settings, generated images and optional cropped logo to QR it.'],
+      ['Creating and downloading a code', 'Your browser generates the QR code and processes your logo on your device. You can download a PNG or SVG without sending the QR content or logo to us. Refreshing the page clears your draft. Files you download stay on your device.'],
+      ['When you choose to save', 'Signing in does not save your draft. When you choose Save, we store the label, QR content, style settings, generated images and any cropped logo so you can download the code again.'],
+      ['Your account', 'We use Google sign-in through Firebase. When you use account features, we store your account ID, email address, display name, profile image address and login times.'],
       ['Sensitive information', 'A Wi-Fi code can reveal its password to anyone with the image. Saving it stores the password in the QR content and images. Wi-Fi history hides these details. Older records may still contain previews.'],
       ['Deletion and retention', 'Deleting a saved design removes its active database record and requests removal of its files. It does not remove downloaded copies, the account or its activity history. History may retain titles and content excerpts. The app shows up to 200 events and has no automatic expiry for stored records.'],
       ['Optional usage counts', 'If the footer offers usage reporting, it starts off. Checking the box saves your choice in this browser and allows tool and action names and export format to be sent for counting. The report excludes QR content, logos and account identifiers. Uncheck the box to stop future reports.'],

@@ -109,7 +109,16 @@ dialog::backdrop {
   padding: .75rem max(1rem, calc(50% - 616px));
   border-bottom: 1px solid var(--border-subtle);
 }
-.wordmark { font: 800 1.3rem 'Plus Jakarta Sans', sans-serif; color: var(--accent-primary); margin-right: auto; }
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: .625rem;
+  margin-right: auto;
+  font: 800 1.3rem 'Plus Jakarta Sans', sans-serif;
+  color: var(--accent-primary);
+  white-space: nowrap;
+}
+.wordmark img { border-radius: .75rem; }
 .site-main { max-width: 80rem; padding: 1.75rem 1.5rem 0; margin: auto; }
 .intro { margin: 0 0 1.5rem; }
 .intro h1 { font-size: clamp(1.6rem, 3vw, 2.25rem); letter-spacing: -.04em; font-weight: 800; line-height: 1.2; }
@@ -132,6 +141,8 @@ body:has([data-tab="saved"], [data-tab="history"]) .site-main > :is(.public-deta
   .site-main { padding: 1.4rem 1rem 0; }
   .intro p { font-size: .875rem; }
   .plain-header, .header-links { font-size: .77rem; }
+  .plain-header { flex-wrap: wrap; }
+  .wordmark img { width: 2rem; height: 2rem; }
   .header-links { width: 100%; order: 3; justify-content: center; gap: 2rem; }
   .help-grid { grid-template-columns: 1fr; gap: 1.5rem; }
 }

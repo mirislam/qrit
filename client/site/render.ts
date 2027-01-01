@@ -63,7 +63,8 @@ export function render(template: string, page: Page, origin: string) {
   const editor = page.preset || page.account;
   const heading = `<div class="intro"><h1>${escape(page.name)}</h1><p>${escape(page.intro)}</p></div>`;
   const body = `<div id="site-header">
-      <header class="plain-header"><a class="wordmark" href="/">QR it</a>
+      <header class="plain-header">
+        <a class="wordmark" href="/"><img src="/logo-icon.png" width="40" height="40" alt="">QR it</a>
         <a href="#tools">QR tools</a><a href="#guides">Guides</a><a href="/app/saved">Saved codes</a>
       </header>
     </div>

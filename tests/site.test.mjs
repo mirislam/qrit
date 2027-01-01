@@ -28,6 +28,8 @@ test('public HTML, structured data, internal links and crawl files', async () =>
     const res = await fetch(base + path, { redirect: 'manual' });
     assert.equal(res.status, 200, path);
     const html = await res.text();
+    assert.match(html, /<header\b[^>]*>\s*<a class="wordmark" href="\/"><img src="\/logo-icon\.png"/, path);
+    assert.ok(html.includes('<a href="/privacy">Privacy policy</a>'), path);
     assert.match(html, /<main\b[\s\S]*<h1>[\s\S]*<section[\s\S]*<\/main>/);
     assert.equal(html.match(/<h1>/g)?.length, 1);
     assert.doesNotMatch(html, /noindex|<!--site-/);
@@ -96,6 +98,17 @@ test('direct entry, account gates and browser rendering under production headers
   }
   await page.goto(base + '/guides/qr-code-print-size');
   assert.equal(await page.locator('#root').count(), 0);
+  await page.getByRole('link', { name: 'Privacy policy' }).click();
+  await page.getByRole('heading', { name: 'Privacy policy', level: 1 }).waitFor();
+  const intro = await page.locator('.intro p').innerText();
+  assert.match(intro, /We do not sell your information to third parties/);
+  assert.match(intro, /download QR codes without signing in/);
+  assert.match(intro, /save codes for later/);
+  const logo = page.locator('header .wordmark img');
+  await logo.evaluate(image => image.decode());
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+  await logo.click();
+  await page.locator('#preset-url').waitFor();
   assert.deepEqual(errors, []);
 });
 
