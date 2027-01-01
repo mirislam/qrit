@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Opened the existing editor and local downloads to guests. Account saves remain explicit, with an additional Wi-Fi confirmation.
+- Added static tool, guide and information pages, canonical metadata, sitemap, real 404 responses and account deep links.
+- Added vCard, SMS and WhatsApp, design templates, PNG sizes, print and supported browser copy/share controls.
+- Hardened logo processing, saved SVG validation, quota locking, account isolation and production configuration. Added browser, decoding, HTTP and MySQL regression tests.
+- Moved fonts to local assets, paused ads and added optional consent-based usage reporting.
+
 ## [1.0.0] - 2026-12-29
 
 ### Added

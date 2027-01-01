@@ -135,3 +135,11 @@ body:has([data-tab="saved"], [data-tab="history"]) .site-main > :is(.public-deta
   .header-links { width: 100%; order: 3; justify-content: center; gap: 2rem; }
   .help-grid { grid-template-columns: 1fr; gap: 1.5rem; }
 }
+
+@media print {
+  body:has([data-tab="generator"] .print-qr) { background: white; }
+  body:has([data-tab="generator"] .print-qr) * { visibility: hidden; }
+  body:has([data-tab="generator"] .print-qr) :is(#site-header, .intro, .public-details, footer, .controls, aside > div > :not(.preview-stage)) { display: none; }
+  body:has([data-tab="generator"] .print-qr) :is(.glass-card, .preview-stage) { position: static; padding: 0; border: none; background: none; box-shadow: none; backdrop-filter: none; }
+  body:has([data-tab="generator"] .print-qr) .print-qr { visibility: visible; position: absolute; top: 1cm; left: 1cm; max-width: none; width: 10cm; height: 10cm; box-shadow: none; border-radius: 0; }
+}

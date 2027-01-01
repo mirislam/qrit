@@ -2,11 +2,16 @@
 
 Create and download static QR codes without an account. Sign in with Google to save designs, re-download files and review account history.
 
-[Source audit](docs/Sprint_0_Findings.md) · [Implementation decision](docs/ADR_001_Guest_Exports.md) · [Sprint 1 verification](docs/Sprint_1_Verification.md)
+[Launch configuration and verification](docs/Launch.md) · [Source audit](docs/Sprint_0_Findings.md) · [Implementation decision](docs/ADR_001_Guest_Exports.md) · [Sprint 1 verification](docs/Sprint_1_Verification.md)
 
 ## Demo & Screenshots
 
-These recordings and screenshots show the original signed-in workflow. The generator now opens immediately and sign-in is optional.
+![Guest generator with eight presets and a live QR preview](docs/media/launch/home.png)
+
+[Mobile Wi-Fi generator in dark mode](docs/media/launch/wifi.png)
+
+<details>
+<summary>Earlier recordings and screenshots of the original signed-in workflow</summary>
 
 ### End-to-End Walkthrough
 
@@ -30,11 +35,14 @@ These recordings and screenshots show the original signed-in workflow. The gener
 | --- |
 | ![Google Sign-In Gate](docs/media/login-gate.png) |
 
+</details>
+
 ## Features
 
 - **Google Authentication (Firebase Auth)** — Required for account features only. Signing in does not automatically save your draft.
 - **Vibrant Light & Dark Mode** — Follows your system preference automatically with a persistent toggle and zero FOUC.
-- **Rich QR Presets** — `URL`, `Text`, `Wi-Fi`, `Email`, and `Phone`.
+- **QR presets** — URL, text, Wi-Fi, email, phone, vCard, SMS and WhatsApp chat. Design templates cover guest networks, business cards, posters, menus and public review links.
+- **More export options** — Download 512, 1024 or 2048 px PNGs, print just the code, or copy and share images on supported devices. Account saves keep the 1024 px PNG and vector SVG.
 - **Custom Logo Embedding** — Drag-and-drop or browse an optional logo image (PNG/JPG/WebP/GIF/self-contained SVG, up to 2 MB and 4096 × 4096 pixels, converted to a static PNG crop) with automatic High (`H`) error correction and adjustable size.
 - **Vibrant Styling & Exports** — Preset color palettes, linear gradients, custom colors, module shapes (`Square`, `Rounded`, `Dots`), and crisp **1024×1024 PNG** + **vector SVG** downloads.
 - **50 Active Saved QR Codes** — Stored in **MySQL** (metadata + history) and the **local filesystem** (`server/storage/`). Deleting an older QR code immediately frees up a slot.
@@ -53,6 +61,7 @@ QR_it/
 │   └── src/
 └── client/             # React 19 + Vite + TypeScript + Tailwind CSS v4
     ├── .env.example
+    ├── site/           # Static page content, metadata and Vite generation
     └── src/
 ```
 
@@ -114,7 +123,7 @@ npm run dev
 
 ## Production Build
 
-Build with your intended client configuration. The start script serves only the API. Serve `client/dist/` separately and proxy `/api` to Express on the same origin.
+The build defaults to `https://qrit.snjent.com` for canonical URLs, social links and the sitemap. Express serves the generated `client/dist/` pages and protected API on the same origin. See [launch checks](docs/Launch.md) for hosting, optional verification tokens, tests and rollback. Usage reporting stays off by default.
 
 ```bash
 npm run build

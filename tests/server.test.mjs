@@ -97,7 +97,17 @@ test('protected API', async t => {
     assert.equal((await save({ svgContent: '<svg><script/></svg>' })).status, 400);
     assert.equal((await save({ payload: 'x'.repeat(4001) })).status, 400);
     assert.equal((await request(codes, 'case')).status, 403);
-    for (let i = 0; i < 48; i++) assert.equal((await save()).status, 201);
+    for (const [presetType, payload] of [
+      ['vcard', 'BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Example\r\nEND:VCARD\r\n'],
+      ['sms', 'sms:+15550101'], ['whatsapp', 'https://wa.me/15550101'],
+    ]) {
+      const saved = await save({ presetType, payload });
+      assert.equal(saved.status, 201);
+      const { item } = await saved.json();
+      assert.equal(item.presetType, presetType);
+      assert.equal(item.payload, payload);
+    }
+    for (let i = 0; i < 45; i++) assert.equal((await save()).status, 201);
     const secret = 'synthetic-private';
     const wifi = await save({
       title: secret, presetType: 'wifi', payload: 'WIFI:T:WPA;S:Test;P:' + secret + ';;',
@@ -131,5 +141,14 @@ test('protected API', async t => {
     const [rows] = await db.query("SELECT * FROM generation_history WHERE preset_type = 'wifi'");
     assert.ok(!JSON.stringify(rows).includes(secret));
     assert.equal((await save()).status, 201);
+    let response;
+    for (let i = 0; i < 90; i++) {
+      response = await request(codes, 'A', 'POST', {});
+      if (response.status === 429) break;
+    }
+    assert.equal(response.status, 429);
+    assert.ok(Number(response.headers.get('retry-after')) > 0);
+    assert.equal((await request(codes, 'A')).status, 200);
+    assert.equal((await request(codes, 'B', 'POST', {})).status, 400);
   });
 });

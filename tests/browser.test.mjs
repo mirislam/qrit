@@ -10,6 +10,10 @@ const cases = [
   ['Text', { 'preset-text': ' Local audit ' }, 'Local audit'],
   ['Wi-Fi', { 'wifi-ssid': 'test;lab', 'wifi-pass': 'demo:,123' }, 'WIFI:T:WPA;S:test\\;lab;P:demo\\:\\,123;H:false;;'],
   ['Email', { 'email-to': 'user@example.org', 'email-subject': 'Hello world' }, 'mailto:user@example.org?subject=Hello+world'],
+  ['vCard', { 'contact-name': 'Lee, Kai', 'contact-organization': 'A;B', 'contact-email': 'kai@example.org' },
+    'BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Lee\\, Kai\r\nORG:A\\;B\r\nEMAIL:kai@example.org\r\nEND:VCARD\r\n'],
+  ['SMS', { 'sms-number': '+1 (555) 010-1234', 'sms-message': 'Hello & hi!' }, 'sms:+15550101234?body=Hello%20%26%20hi%21'],
+  ['Chat', { 'whatsapp-number': '+1 555 010 1234', 'whatsapp-message': 'Hi there' }, 'https://wa.me/15550101234?text=Hi%20there'],
   ['Phone', { 'preset-phone': '+1 (555) 0100' }, 'tel:+15550100'],
 ];
 
@@ -86,10 +90,34 @@ test('guest generator and downloads', async t => {
   for (const shape of ['Square', 'Dots']) {
     await t.test(shape + ' modules', async () => {
       await page.getByRole('button', { name: shape, exact: true }).click();
-      await checkExports(page, cases[4][2]);
+      await checkExports(page, cases.at(-1)[2]);
     });
   }
   await page.getByRole('button', { name: 'Rounded', exact: true }).click();
+  await t.test('print view, resized PNG and review link template', async () => {
+    await page.getByText('More export options').click();
+    await page.getByLabel('PNG size').selectOption('512');
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download PNG', exact: true }).click(),
+    ]);
+    const bytes = await readFile(await file.path());
+    assert.equal(bytes.readUInt32BE(16), 512);
+    assert.equal(bytes.readUInt32BE(20), 512);
+    await page.emulateMedia({ media: 'print' });
+    assert.ok(await page.getByAltText('Live QR code preview').isVisible());
+    assert.ok(await page.locator('#qr-title').isHidden());
+    await page.emulateMedia({ media: 'screen' });
+    await page.getByText('More export options').click();
+    await page.getByText('Design templates').click();
+    await page.getByRole('button', { name: 'Review link' }).click();
+    await page.locator('#preset-url').fill('https://example.org/reviews');
+    await checkExports(page, 'https://example.org/reviews');
+    await page.locator('#preset-url').fill('example.org');
+    await page.getByText('Design templates').click();
+    await page.getByRole('button', { name: 'Electric Violet' }).click();
+    await page.getByRole('button', { name: 'Rounded', exact: true }).click();
+  });
   await t.test('logo with gradient and high correction', async () => {
     await page.getByRole('button', { name: 'URL', exact: true }).click();
     await page.locator('input[type=file]').setInputFiles('client/public/logo-icon.png');
@@ -201,6 +229,13 @@ test('sign-in preserves a guest draft, Save needs consent, logout resets it', as
   assert.equal(sanitizeSvg(writes[0].svgContent), writes[0].svgContent);
   assert.ok(accountRequests.every(header => header === 'Bearer dev-bypass-token'));
   await page.getByRole('button', { name: /My QR Codes/ }).click();
+  await page.getByText('Wi-Fi credentials hidden').waitFor();
+  assert.equal(new URL(page.url()).pathname, '/app/saved');
+  assert.match(await page.locator('meta[name=robots]').getAttribute('content'), /noindex/);
+  await button('History').click();
+  await page.getByRole('heading', { name: 'Generation History' }).waitFor();
+  assert.equal(new URL(page.url()).pathname, '/app/history');
+  await page.goBack();
   await page.getByText('Wi-Fi credentials hidden').waitFor();
   await button('Sign out').click();
   await button('Wi-Fi').click();

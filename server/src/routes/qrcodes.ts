@@ -14,7 +14,7 @@ import {
 
 const router = Router();
 
-const ALLOWED_PRESETS = new Set(['url', 'text', 'wifi', 'email', 'phone']);
+const ALLOWED_PRESETS = new Set(['url', 'text', 'wifi', 'email', 'phone', 'vcard', 'sms', 'whatsapp']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface QrCodeRow extends RowDataPacket {
@@ -103,7 +103,7 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
   const userId = req.user!.uid;
   const body = (req.body ?? {}) as Record<string, unknown>;
 
-  const rawPayload = typeof body.payload === 'string' ? body.payload.trim() : '';
+  const rawPayload = typeof body.payload === 'string' ? body.payload : '';
   const rawTitle = typeof body.title === 'string' ? body.title.trim() : '';
   const presetType =
     typeof body.presetType === 'string' && ALLOWED_PRESETS.has(body.presetType)
@@ -120,7 +120,7 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       ? body.logoDataUrl
       : null;
 
-  if (!rawPayload) {
+  if (!rawPayload.trim()) {
     res.status(400).json({ error: 'QR code data payload is required.' });
     return;
   }

@@ -1,3 +1,4 @@
+import { metric } from '../lib/metrics';
 import {
   createContext,
   useCallback,
@@ -72,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError(null);
     try {
       await signInWithGoogle();
+      metric('sign_in_success');
     } catch (err) {
       const msg = (err as Error).message || 'Google Sign-In failed.';
       if (!msg.includes('popup-closed-by-user')) {

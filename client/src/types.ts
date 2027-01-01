@@ -1,4 +1,4 @@
-export type PresetType = 'url' | 'text' | 'wifi' | 'email' | 'phone';
+export type PresetType = 'url' | 'text' | 'wifi' | 'email' | 'phone' | 'vcard' | 'sms' | 'whatsapp';
 export type DotStyle = 'square' | 'rounded' | 'dots';
 export type ErrorCorrectionLevel = 'L' | 'M' | 'Q' | 'H';
 export type ActiveTab = 'generator' | 'saved' | 'history';

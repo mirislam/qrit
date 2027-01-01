@@ -31,6 +31,8 @@ test('public HTML, structured data, internal links and crawl files', async () =>
     assert.match(html, /<main\b[\s\S]*<h1>[\s\S]*<section[\s\S]*<\/main>/);
     assert.equal(html.match(/<h1>/g)?.length, 1);
     assert.doesNotMatch(html, /noindex|<!--site-/);
+    assert.match(html, /name="google-site-verification" content="google-test"/);
+    assert.match(html, /name="msvalidate.01" content="bing-test"/);
     assert.ok(html.includes('<link rel="canonical" href="' + canonical + path + '">'));
     assert.ok(html.includes('property="og:url" content="' + canonical + path + '"'));
     const graph = JSON.parse(html.match(/application\/ld\+json">(.+?)<\/script>/)[1])['@graph'];
@@ -80,7 +82,7 @@ test('direct entry, account gates and browser rendering under production headers
     errors.push('Unexpected request');
     return route.abort();
   });
-  const fields = { wifi: '#wifi-ssid', url: '#preset-url', text: '#preset-text', phone: '#preset-phone', email: '#email-to' };
+  const fields = { whatsapp: '#whatsapp-number', vcard: '#contact-name', sms: '#sms-number', wifi: '#wifi-ssid', url: '#preset-url', text: '#preset-text', phone: '#preset-phone', email: '#email-to' };
   for (const [slug, selector] of Object.entries(fields)) {
     await page.goto(base + '/' + slug + '-qr-code-generator');
     await page.locator(selector).waitFor();
@@ -95,6 +97,41 @@ test('direct entry, account gates and browser rendering under production headers
   await page.goto(base + '/guides/qr-code-print-size');
   assert.equal(await page.locator('#root').count(), 0);
   assert.deepEqual(errors, []);
+});
+
+test('optional usage reporting omits identifiers, content and Wi-Fi events', async t => {
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome', chromiumSandbox: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  const reports = [];
+  await page.route('**/metrics/qr-it', route => {
+    const request = route.request();
+    reports.push([request.postDataJSON(), request.headers().referer, request.headers().cookie]);
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto(base);
+  await page.getByAltText('Live QR code preview').waitFor();
+  assert.deepEqual(reports, []);
+  const consent = page.getByLabel('Share optional tool usage counts');
+  await consent.check();
+  await page.getByRole('button', { name: 'Text', exact: true }).click();
+  await page.locator('#preset-text').fill('private-test');
+  await Promise.all([page.waitForResponse(res => res.url().endsWith('/metrics/qr-it') && res.request().postDataJSON().event === 'export_initiated'),
+    page.getByText('Quick SVG').click()]);
+  await page.getByRole('button', { name: 'Wi-Fi', exact: true }).click();
+  await page.locator('#wifi-ssid').fill('sample-private-network');
+  await page.locator('#wifi-pass').fill('private-test');
+  await page.getByText('Quick PNG').click();
+  await consent.uncheck();
+  await page.getByRole('button', { name: 'Phone', exact: true }).click();
+  await page.locator('#preset-phone').fill('+15550101');
+  await page.getByText('Quick PNG').click();
+  assert.deepEqual(reports, [
+    [{ event: 'tool_view', preset: 'text' }, undefined, undefined],
+    [{ event: 'generate_success', preset: 'text' }, undefined, undefined],
+    [{ event: 'export_initiated', preset: 'text', format: 'svg' }, undefined, undefined],
+  ]);
 });
 
 test('keep initial script and style sizes within local build budgets', async () => {

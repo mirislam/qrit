@@ -1,3 +1,4 @@
+import { contactCard, messageDraft, type Contact } from './contact';
 import QRCode from 'qrcode';
 import type { DotStyle, ErrorCorrectionLevel, PresetType } from '../types';
 
@@ -20,6 +21,9 @@ export interface PresetInputs {
   wifi: WifiInput;
   email: EmailInput;
   phone: string;
+  contact: Contact;
+  whatsapp: { number: string; body: string };
+  sms: { number: string; body: string };
 }
 
 export interface QrRenderOptions {
@@ -71,6 +75,11 @@ export function buildPresetPayload(preset: PresetType, inputs: PresetInputs): st
       const query = params.toString();
       return query ? `mailto:${to}?${query}` : `mailto:${to}`;
     }
+    case 'vcard':
+      return contactCard(inputs.contact);
+    case 'sms':
+    case 'whatsapp':
+      return messageDraft(preset, inputs[preset].number, inputs[preset].body);
     case 'phone': {
       const cleaned = inputs.phone.trim();
       if (!/\d/.test(cleaned)) return '';
@@ -162,27 +171,18 @@ function buildSvgString(params: {
   for (let r = 0; r < moduleCount; r++) {
     for (let c = 0; c < moduleCount; c++) {
       if (!getModule(r, c)) continue;
-      const x = quietZone + c * cellSize;
-      const y = quietZone + r * cellSize;
+      // Align shared edges at the intended raster resolution. Fractional
+      // seams are especially disruptive inside finder and alignment patterns.
+      const x = Math.round(quietZone + c * cellSize);
+      const y = Math.round(quietZone + r * cellSize);
+      const w = Math.round(quietZone + (c + 1) * cellSize) - x;
+      const h = Math.round(quietZone + (r + 1) * cellSize) - y;
       const finder = isInFinderPattern(r, c, moduleCount);
-
       if (dotStyle === 'dots' && !finder) {
-        const cx = (x + cellSize / 2).toFixed(2);
-        const cy = (y + cellSize / 2).toFixed(2);
-        const radius = (cellSize * 0.44).toFixed(2);
-        shapes.push(`<circle cx="${cx}" cy="${cy}" r="${radius}" />`);
-      } else if (dotStyle === 'rounded' && !finder) {
-        const w = (cellSize + 0.35).toFixed(2);
-        const rx = (cellSize * 0.27).toFixed(2);
-        shapes.push(
-          `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w}" height="${w}" rx="${rx}" />`
-        );
+        shapes.push(`<circle cx="${x + w / 2}" cy="${y + h / 2}" r="${(cellSize * 0.44).toFixed(2)}" />`);
       } else {
-        // Add tiny bleed to prevent hairline gaps in SVG viewers
-        const w = (cellSize + 0.35).toFixed(2);
-        shapes.push(
-          `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w}" height="${w}" />`
-        );
+        const rounding = dotStyle === 'rounded' && !finder ? ` rx="${(cellSize * 0.27).toFixed(2)}"` : '';
+        shapes.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}"${rounding} />`);
       }
     }
   }
@@ -257,6 +257,12 @@ export async function renderQrCode(options: QrRenderOptions): Promise<QrRenderRe
     logoSizeRatio: options.logoSizeRatio,
   });
 
+  const pngDataUrl = await rasterizeQr(svgContent, size);
+  return { pngDataUrl, svgContent, moduleCount };
+}
+
+export async function rasterizeQr(svgContent: string, size: number): Promise<string> {
+  if (![512, 1024, 2048].includes(size)) throw new Error('Unsupported image size.');
   // Use one geometry for both formats. Rasterizing the SVG as a whole avoids
   // anti-aliased seams between adjacent canvas fills at fractional cell sizes.
   const url = URL.createObjectURL(new Blob([svgContent], { type: 'image/svg+xml' }));
@@ -267,7 +273,7 @@ export async function renderQrCode(options: QrRenderOptions): Promise<QrRenderRe
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Could not initialize 2D canvas context.');
     ctx.drawImage(image, 0, 0, size, size);
-    return { pngDataUrl: canvas.toDataURL('image/png'), svgContent, moduleCount };
+    return canvas.toDataURL('image/png');
   } finally {
     URL.revokeObjectURL(url);
   }

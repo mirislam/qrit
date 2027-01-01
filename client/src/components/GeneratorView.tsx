@@ -1,3 +1,6 @@
+import { ExportOptions } from './ExportOptions';
+import { metric } from '../lib/metrics';
+import { ContactFields } from './ContactFields';
 import {
   useEffect,
   useMemo,
@@ -17,6 +20,9 @@ import {
   Mail,
   Palette,
   Phone,
+  Contact,
+  MessageSquare,
+  MessageCircle,
   Save,
   ShieldAlert,
   Sparkles,
@@ -56,7 +62,18 @@ const PRESET_TABS: Array<{ id: PresetType; label: string; icon: typeof Link2 }> 
   { id: 'wifi', label: 'Wi-Fi', icon: Wifi },
   { id: 'email', label: 'Email', icon: Mail },
   { id: 'phone', label: 'Phone', icon: Phone },
+  { id: 'vcard', label: 'vCard', icon: Contact },
+  { id: 'sms', label: 'SMS', icon: MessageSquare },
+  { id: 'whatsapp', label: 'Chat', icon: MessageCircle },
 ];
+
+const DESIGNS = [
+  { label: 'Guest Wi-Fi', preset: 'wifi', color: '#075985', shape: 'square' },
+  { label: 'Business card', preset: 'vcard', color: '#312e81', shape: 'rounded' },
+  { label: 'Event poster', preset: 'url', color: '#701a75', shape: 'square' },
+  { label: 'Menu', preset: 'url', color: '#065f46', shape: 'rounded' },
+  { label: 'Review link', preset: 'url', color: '#111827', shape: 'square' },
+] as const;
 
 const VIBRANT_SWATCHES: Array<{
   name: string;
@@ -104,6 +121,9 @@ export function GeneratorView({
     wifi: { ssid: '', password: '', encryption: 'WPA', hidden: false },
     email: { to: '', subject: '', body: '' },
     phone: '',
+    contact: { name: '', organization: '', phone: '', email: '' },
+    whatsapp: { number: '', body: '' },
+    sms: { number: '', body: '' },
   });
 
   const [fgColor, setFgColor] = useState('#5b21b6');
@@ -145,6 +165,10 @@ export function GeneratorView({
   const renderError = current?.error;
 
   useEffect(() => {
+    metric('tool_view', preset);
+  }, [preset]);
+
+  useEffect(() => {
     if (!options.payload) {
       setRender(null);
       return;
@@ -153,16 +177,22 @@ export function GeneratorView({
     const timer = setTimeout(async () => {
       try {
         const result = await renderQrCode(options);
-        if (!cancelled) setRender({ options, result });
+        if (!cancelled) {
+          setRender({ options, result });
+          metric('generate_success', preset);
+        }
       } catch {
-        if (!cancelled) setRender({ options, error: 'Cannot create this code. Shorten the content or change error correction.' });
+        if (!cancelled) {
+          setRender({ options, error: 'Cannot create this code. Shorten the content or change error correction.' });
+          metric('generate_failure', preset);
+        }
       }
     }, 120);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [options]);
+  }, [options, preset]);
 
   const handleLogoFile = async (file: File) => {
     if (loadingLogo) return;
@@ -213,6 +243,7 @@ export function GeneratorView({
         logoDataUrl,
       });
       if (ok) {
+        metric('save_success', preset);
         setTitle('');
       }
     } finally {
@@ -221,6 +252,7 @@ export function GeneratorView({
   };
 
   const handleQuickDownload = (format: 'png' | 'svg') => {
+    if (!previewSvg || !previewPng) return;
     const safeBase = (title.trim() || 'qr-code')
       .toLowerCase()
       .replace(/[^a-z0-9-_]+/g, '-')
@@ -236,12 +268,13 @@ export function GeneratorView({
         'image/svg+xml;charset=utf-8'
       );
     }
+    metric('export_initiated', preset, format);
   };
 
   return (
     <div className="grid gap-6 lg:grid-cols-12">
       {/* Left column: Controls */}
-      <section className="space-y-5 lg:col-span-7">
+      <section className="controls space-y-5 lg:col-span-7">
         {/* Data Input Card */}
         <div className="glass-card rounded-3xl p-5 shadow-sm sm:p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -256,7 +289,7 @@ export function GeneratorView({
           </div>
 
           {/* Preset pills */}
-          <div className="mb-5 grid grid-cols-5 gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-muted)]/80 p-1">
+          <div className="mb-5 grid grid-cols-4 gap-1.5 sm:grid-cols-8 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-muted)]/80 p-1">
             {PRESET_TABS.map((tab) => {
               const Icon = tab.icon;
               const active = preset === tab.id;
@@ -265,8 +298,9 @@ export function GeneratorView({
                   key={tab.id}
                   type="button"
                   aria-pressed={active}
+                  title={tab.id === 'whatsapp' ? 'WhatsApp chat' : tab.label}
                   onClick={() => setPreset(tab.id)}
-                  className={`flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-semibold transition sm:flex-row sm:gap-1.5 sm:text-xs ${
+                  className={`flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-semibold transition sm:text-xs ${
                     active
                       ? 'bg-[var(--surface-elevated)] text-violet-600 shadow-sm dark:text-violet-300'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -278,6 +312,28 @@ export function GeneratorView({
               );
             })}
           </div>
+
+          <details className="mb-4 text-xs">
+            <summary className="cursor-pointer font-semibold text-[var(--accent-primary)]">Design templates</summary>
+            <p className="mt-2 text-[var(--text-secondary)]">Choose a tool and style, then enter your own details. For reviews, paste the public review link from your listing.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {DESIGNS.map(design => (
+                <button key={design.label} type="button" className="rounded-lg bg-[var(--surface-muted)] px-3 py-2 font-semibold"
+                  onClick={() => {
+                    setPreset(design.preset);
+                    setDotStyle(design.shape);
+                    setFgColor(design.color);
+                    setBgColor('#ffffff');
+                    setUseGradient(false);
+                    if (design.preset === 'url' && inputs.url === 'https://example.com') {
+                      setInputs(prev => ({ ...prev, url: '' }));
+                    }
+                  }}>
+                  {design.label}
+                </button>
+              ))}
+            </div>
+          </details>
 
           {/* Optional title */}
           <div className="mb-4">
@@ -299,6 +355,10 @@ export function GeneratorView({
           </div>
 
           {/* Preset-specific inputs */}
+          {(preset === 'sms' || preset === 'whatsapp' || preset === 'vcard') && (
+            <ContactFields preset={preset} inputs={inputs}
+              update={changes => setInputs(prev => ({ ...prev, ...changes }))} />
+          )}
           {preset === 'url' && (
             <div>
               <label
@@ -522,6 +582,9 @@ export function GeneratorView({
           )}
         </div>
 
+        <a href="#preview" className="block text-center text-sm font-semibold text-[var(--accent-primary)] lg:hidden">
+          Jump to preview and downloads ↓
+        </a>
         {/* Center Logo Upload */}
         <div className="glass-card rounded-3xl p-5 shadow-sm sm:p-6">
           <div className="mb-4 flex items-center justify-between">
@@ -804,7 +867,7 @@ export function GeneratorView({
       </section>
 
       {/* Right column: Sticky Live Preview */}
-      <aside className="lg:col-span-5">
+      <aside id="preview" className="scroll-mt-40 lg:col-span-5">
         <div className="glass-card sticky top-24 rounded-3xl p-5 shadow-xl shadow-violet-500/10 sm:p-6">
           <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -819,7 +882,7 @@ export function GeneratorView({
           </div>
 
           {/* QR preview stage */}
-          <div className="checkerboard-bg relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl border border-[var(--border-subtle)] p-6">
+          <div className="preview-stage checkerboard-bg relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl border border-[var(--border-subtle)] p-6">
             {renderError ? (
               <div className="flex flex-col items-center gap-2 text-center text-sm text-rose-600 dark:text-rose-400">
                 <ShieldAlert className="h-8 w-8" />
@@ -829,7 +892,7 @@ export function GeneratorView({
               <img
                 src={previewPng}
                 alt="Live QR code preview"
-                className="h-full w-full max-w-[340px] rounded-xl object-contain shadow-lg"
+                className="print-qr h-full w-full max-w-[340px] rounded-xl object-contain shadow-lg"
               />
             ) : (
               <div className="text-center text-sm text-[var(--text-secondary)]">
@@ -915,6 +978,7 @@ export function GeneratorView({
               type="button"
               disabled={!previewPng || !previewSvg || checkingAuth || atLimit || isSaving}
               onClick={() => {
+                metric('save_intent', preset);
                 if (!signedIn) onSignIn();
                 else if (preset === 'wifi') setConfirmWifi(true);
                 else void handleSave();
@@ -935,6 +999,7 @@ export function GeneratorView({
             </button>
           </div>
 
+          <ExportOptions png={previewPng} svg={previewSvg} preset={preset} notify={onNotify} />
           <p className="mt-3 text-center text-[11px] text-[var(--text-secondary)]">
             Download a 1024×1024 PNG or vector SVG without saving.
             {signedIn ? ' Save stores the content, images and logo in your account.' : ' No account required.'}
@@ -967,6 +1032,12 @@ function defaultTitle(preset: PresetType, inputs: PresetInputs): string {
       return inputs.wifi.ssid.trim() ? `Wi-Fi: ${inputs.wifi.ssid.trim()}` : 'Wi-Fi QR';
     case 'email':
       return inputs.email.to.trim() ? `Email: ${inputs.email.to.trim()}` : 'Email QR';
+    case 'vcard':
+      return inputs.contact.name.trim() || 'Contact QR';
+    case 'whatsapp':
+      return 'WhatsApp QR';
+    case 'sms':
+      return 'SMS QR';
     case 'phone':
       return inputs.phone.trim() ? `Call: ${inputs.phone.trim()}` : 'Phone QR';
   }

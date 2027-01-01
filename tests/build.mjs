@@ -6,7 +6,11 @@ import { join } from 'node:path';
 // Keep developer credentials, bypass settings and ads out of the test bundle.
 // Do not overwrite the configured production client in client/dist.
 const out = mkdtempSync(join(tmpdir(), 'qr-client-'));
-const env = { ...process.env, SITE_ORIGIN: 'https://qrit.snjent.com', VITE_DEV_AUTH_BYPASS: 'false', QR_TEST_CLIENT: out };
+const env = {
+  ...process.env, SITE_ORIGIN: 'https://qrit.snjent.com', QR_TEST_CLIENT: out,
+  SITE_GOOGLE_VERIFICATION: 'google-test', SITE_BING_VERIFICATION: 'bing-test',
+  VITE_USAGE_METRICS: 'true', VITE_DEV_AUTH_BYPASS: 'false',
+};
 for (const key of ['FIREBASE_API_KEY', 'FIREBASE_AUTH_DOMAIN', 'FIREBASE_PROJECT_ID',
   'FIREBASE_APP_ID', 'ADSENSE_CLIENT', 'ADSENSE_SLOT']) env['VITE_' + key] = '';
 

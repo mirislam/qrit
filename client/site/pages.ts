@@ -77,6 +77,36 @@ export const tools: Page[] = [
     ],
   },
   {
+    path: '/vcard-qr-code-generator', name: 'vCard QR Code Generator', preset: 'vcard',
+    title: 'Share Contact Details with a vCard QR Code | QR_it',
+    description: 'Make a vCard QR for a business card or badge. Include a name and optional organization, phone number and email address.',
+    intro: 'Enter the contact details you want to share. A compatible scanner can offer to add them to an address book.',
+    sections: [
+      ['Make a business card', 'Start with a full name. Add a business line, work email and organization. Use only the details you want everyone with a copy to read.'],
+      ['Test the contact', 'Scan your proof, review the contact fields and save a test entry. The contact data is in the image, so changing a number means replacing the printed code.'],
+    ],
+  },
+  {
+    path: '/sms-qr-code-generator', name: 'SMS QR Code Generator', preset: 'sms',
+    title: 'Create a QR Code for a Text Message | QR_it',
+    description: 'Prepare an SMS draft with an international phone number and optional message, then download the QR code for a sign or event.',
+    intro: 'Choose a recipient and an optional message. The person scanning decides whether to send it.',
+    sections: [
+      ['Make an event sign', 'Use a public event number with the country prefix. Try a short starter message such as “Please send the schedule” and leave room for a question.'],
+      ['Check the message app', 'Some devices handle prefilled text differently. Test the recipient and message body on your intended devices and include a printed number as a fallback.'],
+    ],
+  },
+  {
+    path: '/whatsapp-qr-code-generator', name: 'WhatsApp QR Code Generator', preset: 'whatsapp',
+    title: 'Create a WhatsApp Chat QR Code | QR_it',
+    description: 'Create a QR code for a WhatsApp chat with an international number and optional starter message. Download PNG or SVG.',
+    intro: 'Build a link for a WhatsApp conversation. Use a public number that is already on WhatsApp.',
+    sections: [
+      ['Start a conversation', 'Enter the full number including the country prefix, then add an optional question such as “Is this item available?” The QR code contains a wa.me link.'],
+      ['Check the recipient', 'Open a test scan and verify the contact before printing. QR it does not verify the number, access your messages or send a message on your behalf.'],
+    ],
+  },
+  {
     path: '/qr-code-with-logo', name: 'QR Code Generator with Logo', preset: 'url',
     title: 'Add a Custom Logo to a QR Code | QR_it',
     description: 'Upload a logo, adjust its size and preview a branded QR with high error correction. Download a PNG or SVG.',
@@ -144,6 +174,7 @@ export const information: Page[] = [
       ['Accounts and cloud saves', 'Google sign-in uses Firebase. Account requests store your account ID, email, display name, profile image address and login timestamps. Save sends your label, QR content, style settings, generated images and optional cropped logo to QR it.'],
       ['Sensitive information', 'A Wi-Fi code can reveal its password to anyone with the image. Saving it stores the password in the QR content and images. Wi-Fi history hides these details. Older records may still contain previews.'],
       ['Deletion and retention', 'Deleting a saved design removes its active database record and requests removal of its files. It does not remove downloaded copies, the account or its activity history. History may retain titles and content excerpts. The app shows up to 200 events and has no automatic expiry for stored records.'],
+      ['Optional usage counts', 'If the footer offers usage reporting, it starts off. Checking the box saves your choice in this browser and allows tool and action names and export format to be sent for counting. The report excludes QR content, logos and account identifiers. Uncheck the box to stop future reports.'],
       ['Browser settings and requests', 'Your browser can store a theme preference and Firebase sign-in state. The editor loads no ads. Loading the site and using account features involves network requests. For help, see Support and keep private details out of public reports.'],
     ],
   },

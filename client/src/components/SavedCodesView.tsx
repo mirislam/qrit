@@ -7,6 +7,9 @@ import {
   Mail,
   Maximize2,
   Phone,
+  Contact,
+  MessageSquare,
+  MessageCircle,
   Search,
   Sparkles,
   Trash2,
@@ -34,6 +37,9 @@ const PRESET_FILTERS: Array<{ id: 'all' | PresetType; label: string }> = [
   { id: 'wifi', label: 'Wi-Fi' },
   { id: 'email', label: 'Email' },
   { id: 'phone', label: 'Phone' },
+  { id: 'vcard', label: 'vCard' },
+  { id: 'sms', label: 'SMS' },
+  { id: 'whatsapp', label: 'WhatsApp' },
 ];
 
 const PRESET_ICON: Record<PresetType, typeof Link2> = {
@@ -42,6 +48,9 @@ const PRESET_ICON: Record<PresetType, typeof Link2> = {
   wifi: Wifi,
   email: Mail,
   phone: Phone,
+  vcard: Contact,
+  sms: MessageSquare,
+  whatsapp: MessageCircle,
 };
 
 function formatDate(iso: string): string {

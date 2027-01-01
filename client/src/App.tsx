@@ -19,6 +19,7 @@ import type { ActiveTab, PresetType, HistoryEntry, SavedQrCode, ToastMessage } f
 
 const root = document.getElementById('root')!;
 const startingPreset = root.dataset.preset as PresetType | undefined;
+const initialTitle = document.title;
 const generatorPath = startingPreset ? location.pathname : '/';
 const currentTab = (): ActiveTab => {
   if (location.pathname === '/app/saved') return 'saved';
@@ -58,6 +59,20 @@ function Workspace() {
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
+
+  useEffect(() => {
+    if (activeTab === 'generator') {
+      document.title = initialTitle;
+      return;
+    }
+    document.title = activeTab === 'saved' ? 'My Saved QR Codes | QR_it' : 'Generation History | QR_it';
+    if (!startingPreset) return;
+    const robots = document.createElement('meta');
+    robots.name = 'robots';
+    robots.content = 'noindex,nofollow';
+    document.head.appendChild(robots);
+    return () => robots.remove();
+  }, [activeTab]);
 
   const [savedItems, setSavedItems] = useState<SavedQrCode[]>([]);
   const [quotaCount, setQuotaCount] = useState(0);
