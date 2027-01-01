@@ -4,7 +4,12 @@ Use a Linux host running systemd, Docker Engine and Apache. MySQL runs separatel
 The container uses host networking so Apache and a local MySQL instance can
 connect over loopback. Only run trusted images with this network mode.
 
-## First installation
+## One-time setup or migration
+
+Run the installer once on a new host or once to replace the old digest-based
+launcher. After that, use `qritctl` from any directory. Application upgrades
+require Docker Hub access only. Back up the database and saved files before
+the initial migration. Keep your existing database and Firebase settings.
 
 From the repository root, prepare the server configuration you manage.
 
@@ -22,6 +27,7 @@ credentials before launch.
 ```dotenv
 CLIENT_ORIGIN=https://qrit.snjent.com
 PORT=4000
+STORAGE_DIR=/var/lib/qrit/storage
 DB_HOST=127.0.0.1
 DB_PORT=3306
 DB_NAME=qr_it
@@ -100,22 +106,22 @@ a secure transport.
 
 | Host resource | Inside the container | Access |
 | --- | --- | --- |
-| Docker volume `qrit-storage` | `/app/server/storage` | Read/write as UID 1000 |
+| Host path from `STORAGE_DIR` | `/app/server/storage` | Read/write as UID 1000 |
 | Optional file `/etc/qrit/firebase.json` | `/run/firebase.json` | Read-only as UID 1000 |
 
-The launcher overrides `STORAGE_DIR=/app/server/storage` after reading the env
-file. Leave it out of `server.env`. Setting a host path there has no effect.
-Docker creates the [named volume](https://docs.docker.com/engine/storage/volumes/)
-on first use and reuses it after container replacement. MySQL stores relative
-paths to PNG and SVG files under `qr/` and optional images under `logos/`.
-Back up and restore the volume alongside MySQL, including when MySQL is remote.
+Set `STORAGE_DIR` once in `/etc/qrit/server.env` to a dedicated absolute host
+directory, for example `/var/lib/qrit/storage`. Replace any old `./storage`
+entry. Avoid symlinks, trailing slashes and commas. The installer creates
+the directory for UID 1000. The launcher bind-mounts that path read/write
+and sets the in-container value to `/app/server/storage`. The database uses
+relative paths for `qr/` and `logos/`. Back up the host directory and MySQL together.
 
-To use a specific host directory instead, prepare it with
-`sudo install -d -o 1000 -g 1000 -m 0700 /srv/qrit/storage` and replace the
-volume mount in the launch script with
-`--mount type=bind,src=/srv/qrit/storage,dst=/app/server/storage`.
-Keep the container path unchanged. Stop the service and migrate existing data
-before switching mounts. The installer overwrites the installed launcher on update.
+On the first migration the installer stops the old service, copies the local
+`qrit-storage` volume to the empty destination, compares the contents and
+retains the original volume. It refuses to merge into a populated directory.
+The `/etc/qrit/storage-migrated` marker prevents another import. Verify that old
+QR codes download correctly before retiring any backups. To change storage
+later, stop QR it, move the files preserving ownership, edit the path and restart.
 
 ### Firebase Admin SDK
 
@@ -149,11 +155,10 @@ source or editing the env file.
 
 ### Start and verify
 
-The installer pulls the pinned release, enables Docker and QR it at boot,
-restarts QR it and checks database readiness. It leaves Apache and env files
-alone. Configure Apache to forward to 127.0.0.1 on the selected port.
-If migrating existing files, restore them to Docker volume qrit-storage
-with UID 1000 ownership before starting. Back up the volume and MySQL together.
+The installer pulls the latest release by default. To choose a specific
+version, append its number to the install command. It enables Docker and
+QR it on boot, starts QR it and checks database readiness. Configure Apache
+to forward to 127.0.0.1 on the selected port.
 
 ```sh
 sudo ./deploy/ubuntu/install.sh
@@ -173,23 +178,37 @@ sudo docker exec qrit test -w /app/server/storage
 sudo docker exec qrit test -r /run/firebase.json
 ```
 
-Use `sudo qritctl start`, `stop`, `restart` or `logs` for operations.
-A stopped container is removed automatically. The named volume remains.
-Systemd restarts exited containers. An unhealthy database alone does not trigger a restart.
+## Operations
 
-## Updates and rollback
+| Command | Effect |
+| --- | --- |
+| `sudo qritctl start` or `sudo qritctl update` | Pull latest and start or replace the container |
+| `sudo qritctl start 1.0.0` or `sudo qritctl update 1.0.0` | Pull and run that release |
+| `sudo qritctl stop` | Stop the service and remove the container, preserving files |
+| `sudo qritctl restart` | Reload configuration using the installed image without pulling |
+| `sudo qritctl rollback` | Switch to the previous locally retained version |
+| `sudo qritctl version` | Print the selected repository and version |
+| `sudo qritctl status`, `health`, `logs` | Inspect systemd, Docker health or follow logs |
 
-Record the current reference with `sudo cat /etc/qrit/image` before upgrading.
-Run `sudo ./deploy/ubuntu/install.sh mislam094/qrit@sha256:<digest>` with
-the new manifest digest, or with the prior digest to roll back. Running the
-installer without an argument always selects its bundled release.
+The controller resolves `latest` to its release label. Docker shows a name
+such as `mislam094/qrit:1.0.0`. Reboots and systemd restarts use that local
+version, even if another release has appeared on Docker Hub. Keep the previous
+image locally for offline rollback. If pruned, use `qritctl update X.Y.Z` to fetch
+it again. A failed health check leaves the selected version available for
+diagnosis. Check the logs before rolling back. Rollback changes the application
+image only. It does not revert files, configuration or MySQL.
 
-## Publishing
+## Publishing from the build machine
 
-On a build machine, configure client/.env with the four Firebase web values,
-authenticate to Docker Hub and install Docker Buildx with Linux AMD64 and ARM64
-support. Commit the intended source first. From the project root run
-`./build.sh test` or `./build.sh publish`. Both build from Git HEAD and
-smoke-test both architectures. Publish also pushes the revision tag and
-latest to mislam094/qrit. Use the returned index digest for deployment.
-Changing public web configuration can change the digest even at the same commit.
+Configure the four public Firebase settings in `client/.env`, authenticate
+to Docker Hub and GitHub and use a Buildx builder supporting Linux AMD64 and
+ARM64. Commit the intended source on main. Run only one publisher at a time.
+
+- `./build.sh test` builds and smoke-tests both architectures from HEAD locally.
+- `./build.sh publish` starts at 1.0.0 and increments the patch by default.
+- `./build.sh publish minor` and `./build.sh publish major` bump the corresponding component.
+
+Remote Git tags matching `vX.Y.Z` track releases. Publishing verifies the
+version and latest tags on Docker Hub, then pushes main and an annotated Git
+tag with the digest. If that final Git push fails, reconcile the existing
+release before retrying. The script refuses to overwrite an existing version.

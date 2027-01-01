@@ -1,8 +1,33 @@
 #!/bin/bash
 set -euo pipefail
+source /usr/local/lib/qrit/common.sh
 case "${1:-}" in
-  start|stop|restart|status) exec systemctl "$1" qrit.service ;;
+  status) exec systemctl status qrit.service ;;
   logs) exec journalctl -u qrit.service -n 100 -f ;;
   health) exec docker inspect --format '{{.State.Health.Status}}' qrit ;;
-  *) echo "Usage: qritctl start|stop|restart|status|logs|health" >&2; exit 2 ;;
+  version) cat /etc/qrit/image; exit ;;
+  start|update|stop|restart|rollback) ;;
+  *) die "Usage: qritctl start [VERSION]|update [VERSION]|stop|restart|rollback|status|health|version|logs" ;;
 esac
+[[ $EUID == 0 ]] || die "Run with sudo"
+exec 9>/run/qrit-control.lock
+flock -n 9 || die "Another QR it operation is in progress"
+if [[ $1 == stop ]]; then systemctl stop qrit.service; exit; fi
+load_storage
+[[ -d $storage ]] || die "Storage directory missing: $storage"
+current=$(cat /etc/qrit/image)
+case "$1" in
+  restart) check_release "$current"; release=$current ;;
+  rollback)
+    [[ -s /etc/qrit/previous ]] || die "No previous version saved"
+    release=$(cat /etc/qrit/previous)
+    check_release "$release" ;;
+  start|update) select_release "${2:-latest}" ;;
+esac
+if [[ $release != "$current" ]]; then
+  save_release previous "$current"
+  save_release image "$release"
+fi
+systemctl restart qrit.service
+wait_healthy
+echo "$release is healthy"

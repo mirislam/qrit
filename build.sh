@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 case "${1:-test}" in
   test|publish) ;;
-  *) echo "Usage: ./build.sh [test|publish]" >&2; exit 2 ;;
+  *) echo "Usage: ./build.sh [test|publish [patch|minor|major]]" >&2; exit 2 ;;
 esac
 image="${IMAGE:-mislam094/qrit}"
 builder="${BUILDER:-multiplatform-builder}"
@@ -18,15 +18,38 @@ if ! docker buildx inspect "$builder" >/dev/null 2>&1; then
   docker buildx create --name "$builder" --driver docker-container
 fi
 revision=$(git rev-parse HEAD)
-tag="sha-${revision:0:12}"
+tag=dev
 if [[ ${1:-test} == publish && -n $(git status --porcelain -uno) ]]; then
   echo "Commit tracked changes before publishing." >&2
   exit 1
 fi
+if [[ ${1:-test} == publish ]]; then
+  # Remote release tags are the shared counter, including on fresh checkouts.
+  [[ $(git branch --show-current) == main ]] || { echo "Publish from main" >&2; exit 1; }
+  git fetch origin main
+  git merge-base --is-ancestor FETCH_HEAD "$revision" || { echo "Sync main before publishing." >&2; exit 1; }
+  tags=$(git ls-remote --tags --refs origin 'refs/tags/v*')
+  last=$(printf '%s\n' "$tags" | sed -nE 's@^.*refs/tags/v([0-9]+\.[0-9]+\.[0-9]+)$@\1@p' |
+    sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
+  IFS=. read -r major minor patch <<< "${last:-0.0.0}"
+  case "${2:-patch}" in
+    patch) tag="$major.$minor.$((patch+1))" ;;
+    minor) tag="$major.$((minor+1)).0" ;;
+    major) tag="$((major+1)).0.0" ;;
+    *) echo "Expected patch, minor or major" >&2; exit 2 ;;
+  esac
+  if [[ -z $last ]]; then tag=1.0.0; fi
+  if result=$(docker buildx imagetools inspect "$image:$tag" 2>&1); then
+    echo "Refusing to overwrite $image:$tag" >&2; exit 1
+  elif [[ $result != *"not found"* && $result != *"manifest unknown"* ]]; then
+    echo "$result" >&2; exit 1
+  fi
+  echo "Building $image:$tag from $revision"
+fi
 build() {
-  git archive HEAD Dockerfile .dockerignore client server | docker buildx build --builder "$builder" \
+  git archive "$revision" Dockerfile .dockerignore client server | docker buildx build --builder "$builder" \
     --secret "id=webconfig,src=$config" --build-arg "WEB_CONFIG_HASH=$(shasum -a 256 "$config" | cut -d' ' -f1)" \
-    --label "org.opencontainers.image.revision=$revision" "$@" -
+    --label "org.opencontainers.image.version=$tag" --label "org.opencontainers.image.revision=$revision" "$@" -
 }
 for arch in arm64 amd64; do
   localtag="$image:test-$arch"
@@ -52,5 +75,11 @@ for arch in arm64 amd64; do
 done
 if [[ ${1:-test} == publish ]]; then
   build --platform linux/amd64,linux/arm64 --push -t "$image:$tag" -t "$image:latest"
-  docker buildx imagetools inspect "$image:$tag"
+  digest() { docker buildx imagetools inspect "$1" | awk '/^Digest:/ {print $2}'; }
+  published=$(digest "$image:$tag")
+  [[ $published == sha256:* && $published == "$(digest "$image:latest")" ]] ||
+    { echo "Registry verification failed" >&2; exit 1; }
+  git tag -a "v$tag" "$revision" -m "$image:$tag $published"
+  git push --atomic origin "$revision:refs/heads/main" "refs/tags/v$tag"
+  echo "Published $image:$tag and latest ($published)"
 fi
