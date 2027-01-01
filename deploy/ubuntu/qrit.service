@@ -8,7 +8,8 @@ PartOf=docker.service
 [Service]
 Type=simple
 ExecStart=/usr/local/lib/qrit/run.sh
-ExecStop=/usr/bin/docker stop --time 20 qrit
+ExecStop=/usr/bin/docker stop -t 20 qrit
+SuccessExitStatus=143
 TimeoutStopSec=35
 Restart=always
 RestartSec=10

@@ -198,3 +198,23 @@ test('startup and pool use the same trusted MySQL public key', () => {
   });
   assert.equal(result.status, 0, result.stderr);
 });
+
+test('MySQL key retrieval requires explicit opt-in and a literal loopback address', () => {
+  for (const [host, flag, key, expected] of [
+    ['127.0.0.1', '', '', false],
+    ['127.0.0.1', 'true', '', true],
+    ['::1', 'true', '', true],
+    ['localhost', 'true', '', false],
+    ['192.0.2.1', 'true', '', false],
+    ['127.0.0.1.example.org', 'true', '', false],
+    ['127.0.0.1', 'true', 'pinned', false],
+  ]) {
+    const check = "import {config} from './dist/config.js'; console.log(config.db.allowPublicKeyRetrieval)";
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', check], {
+      cwd: 'server', encoding: 'utf8', timeout: 10000,
+      env: { ...process.env, DB_HOST: host, DB_ALLOW_PUBLIC_KEY_RETRIEVAL: flag, DB_SERVER_PUBLIC_KEY: key },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), String(expected), host);
+  }
+});

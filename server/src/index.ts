@@ -11,7 +11,7 @@ async function bootstrap() {
     const reason = /^[A-Z0-9_]+$/.test(code) ? code : 'UNKNOWN';
     console.error(`[db] MySQL startup failed (${reason}).`);
     if (reason === 'PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED') {
-      console.error('[db] Configure DB_SERVER_PUBLIC_KEY with the trusted MySQL public key.');
+      console.error('[db] Configure DB_SERVER_PUBLIC_KEY with the trusted MySQL public key. For trusted local MySQL on 127.0.0.1 or ::1, DB_ALLOW_PUBLIC_KEY_RETRIEVAL=true is also supported.');
     }
   }
 

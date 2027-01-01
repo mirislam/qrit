@@ -59,7 +59,22 @@ mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u qrit -p qr_it -e 'SELECT 1'
 ### MySQL authentication on loopback
 
 `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED` means the driver reached MySQL but refused
-to fetch an unverified authentication key. Use a trusted copy of the server's
+to fetch an unverified authentication key. For a trusted MySQL process on
+the same Ubuntu host, you can opt in via `/etc/qrit/server.env`.
+
+```dotenv
+DB_HOST=127.0.0.1
+DB_ALLOW_PUBLIC_KEY_RETRIEVAL=true
+```
+
+This defaults to off. Only literal `127.0.0.1` and `::1` qualify. The flag
+is ignored for hostnames (including localhost), other IP addresses and
+connections with a pinned key. Only use this setting when you trust the
+local listener. A substituted key can expose the password. This option
+does not encrypt queries. Recreate the container after editing the env file
+with `sudo qritctl restart` once the new release is installed.
+
+For stronger authentication, use a trusted copy of the server's
 **public** RSA key. This requires an image with `DB_SERVER_PUBLIC_KEY` support.
 The original `sha-9aea9527e697` release ignores this setting.
 

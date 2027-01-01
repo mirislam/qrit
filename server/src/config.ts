@@ -18,6 +18,13 @@ if (!Number.isSafeInteger(maxQrCodes) || maxQrCodes < 1) {
   throw new Error('MAX_QR_CODES must be a positive integer.');
 }
 
+const dbHost = process.env.DB_HOST ?? '127.0.0.1';
+const serverPublicKey = process.env.DB_SERVER_PUBLIC_KEY?.replace(/\\n/g, '\n') || undefined;
+// Never trust a hostname to resolve to loopback. A pinned key takes precedence.
+const allowPublicKeyRetrieval = !serverPublicKey &&
+  (dbHost === '127.0.0.1' || dbHost === '::1') &&
+  parseBoolean(process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL);
+
 export const config = {
   host: devAuthBypass ? '127.0.0.1' : process.env.HOST?.trim() || '127.0.0.1',
   port: Number(process.env.PORT ?? 4000),
@@ -25,11 +32,12 @@ export const config = {
   maxQrCodes,
   storageDir: path.resolve(process.cwd(), process.env.STORAGE_DIR ?? './storage'),
   db: {
-    host: process.env.DB_HOST ?? '127.0.0.1',
+    host: dbHost,
     port: Number(process.env.DB_PORT ?? 3306),
     user: process.env.DB_USER ?? 'root',
     password: process.env.DB_PASSWORD ?? '',
-    serverPublicKey: process.env.DB_SERVER_PUBLIC_KEY?.replace(/\\n/g, '\n') || undefined,
+    serverPublicKey,
+    allowPublicKeyRetrieval,
     database: process.env.DB_NAME ?? 'qr_it',
   },
   firebase: {
