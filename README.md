@@ -136,4 +136,9 @@ This project is licensed under the MIT License — see the [LICENSE](LICENSE) fi
 
 ## Docker deployment
 
+The Ubuntu launcher reads `/etc/qrit/server.env`. See the examples for
+[local and remote MySQL](deploy/ubuntu/README.md#mysql-on-the-same-host-or-a-remote-host),
+[persistent QR storage](deploy/ubuntu/README.md#saved-files-and-storage_dir)
+and [Firebase Admin credentials](deploy/ubuntu/README.md#firebase-admin-sdk).
+
 See the [Ubuntu installation, systemd startup and image publishing guide](deploy/ubuntu/README.md).

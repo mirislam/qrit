@@ -29,6 +29,7 @@ export const config = {
     port: Number(process.env.DB_PORT ?? 3306),
     user: process.env.DB_USER ?? 'root',
     password: process.env.DB_PASSWORD ?? '',
+    serverPublicKey: process.env.DB_SERVER_PUBLIC_KEY?.replace(/\\n/g, '\n') || undefined,
     database: process.env.DB_NAME ?? 'qr_it',
   },
   firebase: {

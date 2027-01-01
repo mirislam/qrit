@@ -6,11 +6,7 @@ let pool: Pool | null = null;
 export function getPool(): Pool {
   if (!pool) {
     pool = mysql.createPool({
-      host: config.db.host,
-      port: config.db.port,
-      user: config.db.user,
-      password: config.db.password,
-      database: config.db.database,
+      ...config.db,
       waitForConnections: true,
       connectionLimit: 10,
       queueLimit: 0,
@@ -22,15 +18,11 @@ export function getPool(): Pool {
 
 export async function initDb(): Promise<void> {
   // Attempt to create the database if it doesn't exist yet
-  const bootstrapConn = await mysql.createConnection({
-    host: config.db.host,
-    port: config.db.port,
-    user: config.db.user,
-    password: config.db.password,
-  });
+  const { database, ...connection } = config.db;
+  const bootstrapConn = await mysql.createConnection(connection);
 
   try {
-    const safeDbName = config.db.database.replace(/`/g, '');
+    const safeDbName = database.replace(/`/g, '');
     await bootstrapConn.query(
       `CREATE DATABASE IF NOT EXISTS \`${safeDbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
     );

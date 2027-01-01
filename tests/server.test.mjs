@@ -168,3 +168,33 @@ test('protected API', async t => {
     assert.equal((await request(codes, 'B', 'POST', {})).status, 400);
   });
 });
+
+test('startup and pool use the same trusted MySQL public key', () => {
+  // Isolate config loading and intercept both driver calls before any I/O.
+  const check = String.raw`
+    import assert from 'node:assert/strict';
+    import mysql from 'mysql2/promise';
+    import { initDb } from './dist/db.js';
+    const expected = 'line1\nline2';
+    let calls = 0;
+    mysql.createConnection = async options => {
+      assert.equal(options.serverPublicKey, expected);
+      assert.equal(options.database, undefined);
+      calls++;
+      return { query: async () => {}, end: async () => {} };
+    };
+    mysql.createPool = options => {
+      assert.equal(options.serverPublicKey, expected);
+      assert.equal(options.database, 'test_schema');
+      calls++;
+      return { query: async () => {} };
+    };
+    await initDb();
+    assert.equal(calls, 2);
+  `;
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', check], {
+    cwd: 'server', encoding: 'utf8', timeout: 10000,
+    env: { ...process.env, DB_SERVER_PUBLIC_KEY: 'line1\\nline2', DB_NAME: 'test_schema' },
+  });
+  assert.equal(result.status, 0, result.stderr);
+});

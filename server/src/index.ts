@@ -6,10 +6,13 @@ async function bootstrap() {
   try {
     await initDb();
     console.log(`[db] Connected to MySQL database "${config.db.database}" and verified tables.`);
-  } catch {
-    console.error(
-      '[db] Could not connect to MySQL on startup. Make sure MySQL is running and server/.env matches your credentials.',
-    );
+  } catch (error) {
+    const code = error instanceof Error && 'code' in error ? String(error.code) : '';
+    const reason = /^[A-Z0-9_]+$/.test(code) ? code : 'UNKNOWN';
+    console.error(`[db] MySQL startup failed (${reason}).`);
+    if (reason === 'PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED') {
+      console.error('[db] Configure DB_SERVER_PUBLIC_KEY with the trusted MySQL public key.');
+    }
   }
 
   app.listen({ port: config.port, host: config.host }, () => {
