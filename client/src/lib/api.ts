@@ -48,11 +48,14 @@ export interface CreateQrCodeResponse {
 }
 
 export async function createQrCode(
-  input: CreateQrCodeInput
+  input: CreateQrCodeInput,
+  uid: string
 ): Promise<CreateQrCodeResponse> {
+  const token = await getIdToken(uid);
+  if (!token) throw new Error('Please sign in again to save this design.');
   const res = await fetch('/api/qrcodes', {
     method: 'POST',
-    headers: await authHeaders({ 'Content-Type': 'application/json' }),
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify(input),
   });
   return handleJson<CreateQrCodeResponse>(res);

@@ -44,14 +44,14 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
         qrCodeId: row.qr_code_id,
         action: row.action,
         presetType: row.preset_type,
-        title: row.title,
-        payloadPreview: row.payload_preview,
+        title: row.preset_type === 'wifi' ? 'Wi-Fi QR' : row.title,
+        payloadPreview: row.preset_type === 'wifi' ? 'Network details hidden' : row.payload_preview,
         createdAt: row.created_at,
         canDownload: Boolean(row.active_qr_id),
       })),
     });
-  } catch (err) {
-    console.error('[history] GET failed:', err);
+  } catch {
+    console.error('[history] GET failed.');
     res.status(500).json({ error: 'Failed to load generation history.' });
   }
 });

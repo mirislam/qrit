@@ -64,7 +64,12 @@ function sanitizeFilename(title: string, ext: string): string {
   return `${base || 'qr-code'}.${ext}`;
 }
 
-function makePayloadPreview(payload: string): string {
+function historyTitle(preset: string, title: string): string {
+  return preset === 'wifi' ? 'Wi-Fi QR' : title;
+}
+
+function makePayloadPreview(payload: string, preset: string): string {
+  if (preset === 'wifi') return 'Network details hidden';
   const normalized = payload.replace(/\s+/g, ' ').trim();
   return normalized.length > 140 ? `${normalized.slice(0, 137)}...` : normalized;
 }
@@ -87,8 +92,8 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
       count: rows.length,
       limit: config.maxQrCodes,
     });
-  } catch (err) {
-    console.error('[qrcodes] GET failed:', err);
+  } catch {
+    console.error('[qrcodes] GET failed.');
     res.status(500).json({ error: 'Failed to load saved QR codes.' });
   }
 });
@@ -139,9 +144,9 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
     return;
   }
 
-  const title = (rawTitle || makePayloadPreview(rawPayload)).slice(0, 255);
+  const title = (rawTitle || makePayloadPreview(rawPayload, presetType)).slice(0, 255);
   const qrId = crypto.randomUUID();
-  const payloadPreview = makePayloadPreview(rawPayload);
+  const payloadPreview = makePayloadPreview(rawPayload, presetType);
 
   const db = getPool();
   const conn = await db.getConnection();
@@ -151,7 +156,8 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
   try {
     await conn.beginTransaction();
 
-    // Lock user's rows for quota enforcement
+    // Lock a stable row even when the user has no saved codes yet.
+    await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
     const [existing] = await conn.query<RowDataPacket[]>(
       `SELECT id FROM qr_codes WHERE user_id = ? FOR UPDATE`,
       [userId]
@@ -194,24 +200,25 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
     await conn.query<ResultSetHeader>(
       `INSERT INTO generation_history (user_id, qr_code_id, action, preset_type, title, payload_preview)
        VALUES (?, ?, 'created', ?, ?, ?)`,
-      [userId, qrId, presetType, title, payloadPreview]
+      [userId, qrId, presetType, historyTitle(presetType, title), payloadPreview]
     );
 
-    await conn.commit();
-
-    const [createdRows] = await db.query<QrCodeRow[]>(
+    const [createdRows] = await conn.query<QrCodeRow[]>(
       `SELECT id, user_id, title, preset_type, payload, config_json, png_path, svg_path, logo_path, created_at, updated_at
        FROM qr_codes
        WHERE id = ? AND user_id = ?`,
       [qrId, userId]
     );
 
+    const item = formatQrRecord(createdRows[0]);
+    await conn.commit();
+    savedPaths = null;
     res.status(201).json({
-      item: formatQrRecord(createdRows[0]),
+      item,
       count: existing.length + 1,
       limit: config.maxQrCodes,
     });
-  } catch (err) {
+  } catch {
     await conn.rollback();
     if (savedPaths) {
       await deleteQrFiles([
@@ -220,7 +227,7 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
         savedPaths.logoRelPath,
       ]);
     }
-    console.error('[qrcodes] POST failed:', err);
+    console.error('[qrcodes] POST failed.');
     res.status(500).json({ error: 'Failed to save QR code.' });
   } finally {
     conn.release();
@@ -257,7 +264,6 @@ router.get('/:id/image', async (req: Request, res: Response): Promise<void> => {
       'Content-Type',
       format === 'svg' ? 'image/svg+xml; charset=utf-8' : 'image/png'
     );
-    res.setHeader('Cache-Control', 'private, max-age=3600');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (format === 'svg') {
       res.setHeader(
@@ -266,8 +272,8 @@ router.get('/:id/image', async (req: Request, res: Response): Promise<void> => {
       );
     }
     res.send(buffer);
-  } catch (err) {
-    console.error('[qrcodes] GET image failed:', err);
+  } catch {
+    console.error('[qrcodes] GET image failed.');
     res.status(404).json({ error: 'Stored QR code image could not be read.' });
   }
 });
@@ -302,7 +308,7 @@ router.get('/:id/download', async (req: Request, res: Response): Promise<void> =
     await db.query(
       `INSERT INTO generation_history (user_id, qr_code_id, action, preset_type, title, payload_preview)
        VALUES (?, ?, 'downloaded', ?, ?, ?)`,
-      [userId, qr.id, qr.preset_type, qr.title, makePayloadPreview(qr.payload)]
+      [userId, qr.id, qr.preset_type, historyTitle(qr.preset_type, qr.title), makePayloadPreview(qr.payload, qr.preset_type)]
     );
 
     const filename = sanitizeFilename(qr.title, format);
@@ -313,8 +319,8 @@ router.get('/:id/download', async (req: Request, res: Response): Promise<void> =
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.send(buffer);
-  } catch (err) {
-    console.error('[qrcodes] GET download failed:', err);
+  } catch {
+    console.error('[qrcodes] GET download failed.');
     res.status(500).json({ error: 'Failed to download QR code.' });
   }
 });
@@ -334,6 +340,7 @@ router.delete('/:id', async (req: Request, res: Response): Promise<void> => {
 
   try {
     await conn.beginTransaction();
+    await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
 
     const [rows] = await conn.query<QrCodeRow[]>(
       `SELECT id, title, preset_type, payload, png_path, svg_path, logo_path
@@ -354,7 +361,7 @@ router.delete('/:id', async (req: Request, res: Response): Promise<void> => {
     await conn.query(
       `INSERT INTO generation_history (user_id, qr_code_id, action, preset_type, title, payload_preview)
        VALUES (?, NULL, 'deleted', ?, ?, ?)`,
-      [userId, qr.preset_type, qr.title, makePayloadPreview(qr.payload)]
+      [userId, qr.preset_type, historyTitle(qr.preset_type, qr.title), makePayloadPreview(qr.payload, qr.preset_type)]
     );
 
     await conn.query(`DELETE FROM qr_codes WHERE id = ? AND user_id = ?`, [qrId, userId]);
@@ -373,9 +380,9 @@ router.delete('/:id', async (req: Request, res: Response): Promise<void> => {
       count: Number(countRows[0].cnt ?? 0),
       limit: config.maxQrCodes,
     });
-  } catch (err) {
+  } catch {
     await conn.rollback();
-    console.error('[qrcodes] DELETE failed:', err);
+    console.error('[qrcodes] DELETE failed.');
     res.status(500).json({ error: 'Failed to delete QR code.' });
   } finally {
     conn.release();

@@ -26,15 +26,22 @@ import {
 } from 'lucide-react';
 import {
   buildPresetPayload,
+  hasLowContrast,
+  type QrRenderResult,
   renderQrCode,
   triggerDownloadDataUrl,
   triggerDownloadText,
   type PresetInputs,
 } from '../lib/qrGenerator';
+import { rasterizeLogo } from '../lib/logo';
+import { ConfirmDialog } from './ConfirmDialog';
 import type { CreateQrCodeInput } from '../lib/api';
 import type { DotStyle, ErrorCorrectionLevel, PresetType } from '../types';
 
 interface GeneratorViewProps {
+  signedIn: boolean;
+  checkingAuth: boolean;
+  onSignIn: () => void;
   quotaCount: number;
   quotaLimit: number;
   onSave: (input: CreateQrCodeInput) => Promise<boolean>;
@@ -77,9 +84,10 @@ const ECL_OPTIONS: Array<{ id: ErrorCorrectionLevel; label: string; desc: string
   { id: 'H', label: 'H', desc: '30%' },
 ];
 
-const MAX_LOGO_BYTES = 2 * 1024 * 1024; // 2 MB
-
 export function GeneratorView({
+  signedIn,
+  checkingAuth,
+  onSignIn,
   quotaCount,
   quotaLimit,
   onSave,
@@ -108,9 +116,8 @@ export function GeneratorView({
   const [logoSizeRatio, setLogoSizeRatio] = useState(0.22);
   const [isDraggingLogo, setIsDraggingLogo] = useState(false);
 
-  const [previewPng, setPreviewPng] = useState<string | null>(null);
-  const [previewSvg, setPreviewSvg] = useState<string | null>(null);
-  const [renderError, setRenderError] = useState<string | null>(null);
+  const [loadingLogo, setLoadingLogo] = useState(false);
+  const [confirmWifi, setConfirmWifi] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -120,77 +127,53 @@ export function GeneratorView({
   const atLimit = quotaCount >= quotaLimit;
   const quotaPct = Math.min(100, Math.round((quotaCount / Math.max(1, quotaLimit)) * 100));
 
+  const options = useMemo(() => ({
+    payload, fgColor, fgGradientEnd: useGradient ? fgGradientEnd : null,
+    bgColor, dotStyle, errorCorrectionLevel: effectiveEcl, logoDataUrl, logoSizeRatio,
+  }), [payload, fgColor, fgGradientEnd, useGradient, bgColor, dotStyle, effectiveEcl, logoDataUrl, logoSizeRatio]);
+  const [render, setRender] = useState<{
+    options: typeof options;
+    result?: QrRenderResult;
+    error?: string;
+  } | null>(null);
+  // A changed input immediately invalidates both downloads, even during debounce.
+  const current = !loadingLogo && render?.options === options ? render : null;
+  const previewPng = current?.result?.pngDataUrl;
+  const previewSvg = current?.result?.svgContent;
+  const renderError = current?.error;
+
   useEffect(() => {
-    let cancelled = false;
-    if (!payload) {
-      setPreviewPng(null);
-      setPreviewSvg(null);
-      setRenderError(null);
+    if (!options.payload) {
+      setRender(null);
       return;
     }
-
+    let cancelled = false;
     const timer = setTimeout(async () => {
       try {
-        const result = await renderQrCode({
-          payload,
-          fgColor,
-          fgGradientEnd: useGradient ? fgGradientEnd : null,
-          bgColor,
-          dotStyle,
-          errorCorrectionLevel: effectiveEcl,
-          logoDataUrl,
-          logoSizeRatio,
-          size: 1024,
-        });
-        if (!cancelled) {
-          setPreviewPng(result.pngDataUrl);
-          setPreviewSvg(result.svgContent);
-          setRenderError(null);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setRenderError((err as Error).message);
-        }
+        const result = await renderQrCode(options);
+        if (!cancelled) setRender({ options, result });
+      } catch {
+        if (!cancelled) setRender({ options, error: 'Cannot create this code. Shorten the content or change error correction.' });
       }
     }, 120);
-
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [
-    payload,
-    fgColor,
-    fgGradientEnd,
-    useGradient,
-    bgColor,
-    dotStyle,
-    effectiveEcl,
-    logoDataUrl,
-    logoSizeRatio,
-  ]);
+  }, [options]);
 
-  const handleLogoFile = (file: File) => {
-    if (!file.type.startsWith('image/')) {
-      onNotify('error', 'Please upload an image file (PNG, JPG, WebP, GIF, or SVG).');
-      return;
+  const handleLogoFile = async (file: File) => {
+    if (loadingLogo) return;
+    setLoadingLogo(true);
+    try {
+      setLogoDataUrl(await rasterizeLogo(file));
+      setLogoName(file.name);
+      onNotify('info', 'Logo embedded! Error correction switched to High (30%).');
+    } catch (err) {
+      onNotify('error', (err as Error).message);
+    } finally {
+      setLoadingLogo(false);
     }
-    if (file.size > MAX_LOGO_BYTES) {
-      onNotify('error', 'Logo image must be smaller than 2 MB.');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setLogoDataUrl(reader.result);
-        setLogoName(file.name);
-        onNotify('info', 'Logo embedded! Error correction switched to High (30%).');
-      }
-    };
-    reader.onerror = () => {
-      onNotify('error', 'Could not read the selected logo file.');
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -207,7 +190,7 @@ export function GeneratorView({
   };
 
   const handleSave = async () => {
-    if (!payload || !previewPng || !previewSvg || atLimit) return;
+    if (!signedIn || isSaving || !payload || !previewPng || !previewSvg || atLimit) return;
     setIsSaving(true);
     try {
       const ok = await onSave({
@@ -236,7 +219,7 @@ export function GeneratorView({
   };
 
   const handleQuickDownload = (format: 'png' | 'svg') => {
-    const safeBase = (title.trim() || defaultTitle(preset, inputs))
+    const safeBase = (title.trim() || 'qr-code')
       .toLowerCase()
       .replace(/[^a-z0-9-_]+/g, '-')
       .replace(/^-+|-+$/g, '')
@@ -279,6 +262,7 @@ export function GeneratorView({
                 <button
                   key={tab.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setPreset(tab.id)}
                   className={`flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-semibold transition sm:flex-row sm:gap-1.5 sm:text-xs ${
                     active
@@ -323,6 +307,7 @@ export function GeneratorView({
               </label>
               <input
                 id="preset-url"
+                maxLength={4000}
                 type="url"
                 value={inputs.url}
                 onChange={(e) => setInputs((prev) => ({ ...prev, url: e.target.value }))}
@@ -363,6 +348,7 @@ export function GeneratorView({
                 </label>
                 <input
                   id="wifi-ssid"
+                  maxLength={4000}
                   type="text"
                   value={inputs.wifi.ssid}
                   onChange={(e) =>
@@ -410,7 +396,9 @@ export function GeneratorView({
                 </label>
                 <input
                   id="wifi-pass"
-                  type="text"
+                  maxLength={4000}
+                  type="password"
+                  autoComplete="off"
                   disabled={inputs.wifi.encryption === 'nopass'}
                   value={inputs.wifi.password}
                   onChange={(e) =>
@@ -451,6 +439,7 @@ export function GeneratorView({
                 </label>
                 <input
                   id="email-to"
+                  maxLength={4000}
                   type="email"
                   value={inputs.email.to}
                   onChange={(e) =>
@@ -472,6 +461,7 @@ export function GeneratorView({
                 </label>
                 <input
                   id="email-subject"
+                  maxLength={4000}
                   type="text"
                   value={inputs.email.subject}
                   onChange={(e) =>
@@ -493,6 +483,7 @@ export function GeneratorView({
                 </label>
                 <textarea
                   id="email-body"
+                  maxLength={4000}
                   rows={2}
                   value={inputs.email.body}
                   onChange={(e) =>
@@ -518,6 +509,7 @@ export function GeneratorView({
               </label>
               <input
                 id="preset-phone"
+                maxLength={4000}
                 type="tel"
                 value={inputs.phone}
                 onChange={(e) => setInputs((prev) => ({ ...prev, phone: e.target.value }))}
@@ -536,7 +528,7 @@ export function GeneratorView({
                 2. Embed Logo <span className="text-xs font-medium text-[var(--text-secondary)]">(Optional)</span>
               </h2>
               <p className="text-xs text-[var(--text-secondary)]">
-                PNG, JPG, WebP, GIF, or SVG up to 2 MB. Centered inside a crisp badge.
+                PNG, JPG, WebP, GIF or SVG up to 2 MB and 4096 × 4096 pixels. Logos use a static crop.
               </p>
             </div>
           </div>
@@ -579,7 +571,7 @@ export function GeneratorView({
                 Drop your logo here, or click to browse
               </p>
               <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                Auto-switches error correction to High (30%) for reliable scanning.
+                Uses High error correction. Test the finished code before printing.
               </p>
             </div>
           ) : (
@@ -595,7 +587,7 @@ export function GeneratorView({
                     {logoName ?? 'Embedded Logo'}
                   </p>
                   <p className="text-xs text-emerald-600 dark:text-emerald-400">
-                    High error correction (H) locked for scan reliability
+                    High error correction (H) enabled
                   </p>
                 </div>
                 <button
@@ -620,6 +612,7 @@ export function GeneratorView({
                 </div>
                 <input
                   type="range"
+                  aria-label="Logo size"
                   min={0.15}
                   max={0.28}
                   step={0.01}
@@ -662,6 +655,7 @@ export function GeneratorView({
                       setBgColor(sw.bg);
                     }}
                     title={sw.name}
+                    aria-pressed={selected}
                     className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                       selected
                         ? 'border-violet-500 bg-violet-500/10 text-violet-700 dark:text-violet-200'
@@ -704,6 +698,7 @@ export function GeneratorView({
             <div className="flex items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-2.5">
               <input
                 type="color"
+                aria-label="Gradient end color"
                 value={fgGradientEnd ?? '#ec4899'}
                 disabled={!useGradient}
                 onChange={(e) => setFgGradientEnd(e.target.value)}
@@ -756,6 +751,7 @@ export function GeneratorView({
                   <button
                     key={st.id}
                     type="button"
+                    aria-pressed={dotStyle === st.id}
                     onClick={() => setDotStyle(st.id)}
                     className={`rounded-xl py-2 text-xs font-semibold transition ${
                       dotStyle === st.id
@@ -786,6 +782,7 @@ export function GeneratorView({
                       key={opt.id}
                       type="button"
                       disabled={Boolean(logoDataUrl)}
+                      aria-pressed={active}
                       onClick={() => setEcl(opt.id)}
                       className={`rounded-xl py-1.5 text-center transition disabled:cursor-not-allowed ${
                         active
@@ -824,7 +821,7 @@ export function GeneratorView({
             {renderError ? (
               <div className="flex flex-col items-center gap-2 text-center text-sm text-rose-600 dark:text-rose-400">
                 <ShieldAlert className="h-8 w-8" />
-                <p>{renderError}</p>
+                <p role="alert">{renderError}</p>
               </div>
             ) : previewPng ? (
               <img
@@ -834,62 +831,93 @@ export function GeneratorView({
               />
             ) : (
               <div className="text-center text-sm text-[var(--text-secondary)]">
-                Enter your data on the left to generate a QR code preview.
+                {payload ? 'Creating preview…' : 'Enter your data to generate a QR code preview.'}
               </div>
             )}
           </div>
 
-          {/* Quota indicator */}
-          <div className="mt-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3.5">
-            <div className="mb-1.5 flex items-center justify-between text-xs">
-              <span className="font-semibold text-[var(--text-primary)]">
-                Saved QR Storage Quota
-              </span>
-              <span
-                className={`font-bold ${
-                  atLimit
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-violet-600 dark:text-violet-300'
-                }`}
-              >
-                {quotaCount} / {quotaLimit} used
-              </span>
-            </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  atLimit
-                    ? 'bg-gradient-to-r from-rose-500 to-orange-500'
-                    : 'bg-gradient-to-r from-violet-500 via-fuchsia-500 to-cyan-500'
-                }`}
-                style={{ width: `${quotaPct}%` }}
-              />
-            </div>
-            {atLimit && (
-              <div className="mt-2.5 flex items-start gap-2 text-xs text-rose-600 dark:text-rose-400">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <p>
-                  You reached your {quotaLimit} saved QR code limit.{' '}
-                  <button
-                    type="button"
-                    onClick={onOpenSaved}
-                    className="font-bold underline"
-                  >
-                    Delete an older code
-                  </button>{' '}
-                  to free up a slot.
-                </p>
+          {hasLowContrast(fgColor, options.fgGradientEnd, bgColor) && (
+            <p role="status" className="mt-3 text-xs text-amber-700 dark:text-amber-300">
+              Low contrast may make scanning difficult. Try darker modules on a lighter background.
+            </p>
+          )}
+
+          {signedIn && (
+            <div className="mt-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3.5">
+              <div className="mb-1.5 flex items-center justify-between text-xs">
+                <span className="font-semibold text-[var(--text-primary)]">
+                  Saved QR Storage Quota
+                </span>
+                <span
+                  className={`font-bold ${
+                    atLimit
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-violet-600 dark:text-violet-300'
+                  }`}
+                >
+                  {quotaCount} / {quotaLimit} used
+                </span>
               </div>
-            )}
-          </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    atLimit
+                      ? 'bg-gradient-to-r from-rose-500 to-orange-500'
+                      : 'bg-gradient-to-r from-violet-500 via-fuchsia-500 to-cyan-500'
+                  }`}
+                  style={{ width: `${quotaPct}%` }}
+                />
+              </div>
+              {atLimit && (
+                <div className="mt-2.5 flex items-start gap-2 text-xs text-rose-600 dark:text-rose-400">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <p>
+                    You reached your {quotaLimit} saved QR code limit.{' '}
+                    <button
+                      type="button"
+                      onClick={onOpenSaved}
+                      className="font-bold underline"
+                    >
+                      Delete an older code
+                    </button>{' '}
+                    to free up a slot.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Actions */}
           <div className="mt-5 space-y-2.5">
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={!previewPng}
+                onClick={() => handleQuickDownload('png')}
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-3 py-3.5 text-xs font-bold text-white shadow-md transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Quick PNG
+              </button>
+              <button
+                type="button"
+                disabled={!previewSvg}
+                onClick={() => handleQuickDownload('svg')}
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-3 py-3.5 text-xs font-bold text-white shadow-md transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <FileCode2 className="h-3.5 w-3.5" />
+                Quick SVG
+              </button>
+            </div>
             <button
               type="button"
-              disabled={!previewPng || !previewSvg || atLimit || isSaving}
-              onClick={handleSave}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-cyan-600 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-violet-500/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={!previewPng || !previewSvg || checkingAuth || atLimit || isSaving}
+              onClick={() => {
+                if (!signedIn) onSignIn();
+                else if (preset === 'wifi') setConfirmWifi(true);
+                else void handleSave();
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-5 py-2.5 text-sm font-bold text-violet-700 transition hover:border-violet-400 disabled:cursor-not-allowed disabled:opacity-50 dark:text-violet-300"
             >
               {isSaving ? (
                 <>
@@ -899,38 +927,30 @@ export function GeneratorView({
               ) : (
                 <>
                   <Save className="h-4 w-4" />
-                  Generate &amp; Save QR Code
+                  {signedIn ? 'Save design' : 'Sign in to save design'}
                 </>
               )}
             </button>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                disabled={!previewPng}
-                onClick={() => handleQuickDownload('png')}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 py-2.5 text-xs font-bold text-[var(--text-primary)] transition hover:border-violet-400/50 hover:text-violet-600 disabled:cursor-not-allowed disabled:opacity-45 dark:hover:text-violet-300"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Quick PNG
-              </button>
-              <button
-                type="button"
-                disabled={!previewSvg}
-                onClick={() => handleQuickDownload('svg')}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 py-2.5 text-xs font-bold text-[var(--text-primary)] transition hover:border-cyan-400/50 hover:text-cyan-600 disabled:cursor-not-allowed disabled:opacity-45 dark:hover:text-cyan-300"
-              >
-                <FileCode2 className="h-3.5 w-3.5" />
-                Quick SVG
-              </button>
-            </div>
           </div>
 
           <p className="mt-3 text-center text-[11px] text-[var(--text-secondary)]">
-            High-resolution 1024×1024 PNG &amp; crisp vector SVG stored on the server.
+            Download a 1024×1024 PNG or vector SVG without saving.
+            {signedIn ? ' Save stores the content, images and logo in your account.' : ' No account required.'}
           </p>
         </div>
       </aside>
+      <ConfirmDialog
+        open={confirmWifi}
+        title="Save Wi-Fi credentials?"
+        description="Your account will store the network details and password in the QR data and images. Anyone with the code can read them. You can download instead."
+        confirmLabel="Save Wi-Fi"
+        destructive={false}
+        onCancel={() => setConfirmWifi(false)}
+        onConfirm={() => {
+          setConfirmWifi(false);
+          void handleSave();
+        }}
+      />
     </div>
   );
 }

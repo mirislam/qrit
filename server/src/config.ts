@@ -5,13 +5,23 @@ dotenv.config();
 
 const parseBoolean = (value: string | undefined, fallback = false): boolean => {
   if (!value) return fallback;
-  return value.toLowerCase() === 'true' || value === '1';
+  return /^(true|1)$/i.test(value.trim());
 };
+
+const devAuthBypass = parseBoolean(process.env.DEV_AUTH_BYPASS);
+if (devAuthBypass && process.env.NODE_ENV !== 'development') {
+  throw new Error('DEV_AUTH_BYPASS is restricted to development.');
+}
+
+const maxQrCodes = Number(process.env.MAX_QR_CODES ?? 50);
+if (!Number.isSafeInteger(maxQrCodes) || maxQrCodes < 1) {
+  throw new Error('MAX_QR_CODES must be a positive integer.');
+}
 
 export const config = {
   port: Number(process.env.PORT ?? 4000),
   clientOrigin: process.env.CLIENT_ORIGIN ?? 'http://localhost:5173',
-  maxQrCodes: Math.max(1, Number(process.env.MAX_QR_CODES ?? 50)),
+  maxQrCodes,
   storageDir: path.resolve(process.cwd(), process.env.STORAGE_DIR ?? './storage'),
   db: {
     host: process.env.DB_HOST ?? '127.0.0.1',
@@ -26,5 +36,5 @@ export const config = {
     privateKey: (process.env.FIREBASE_PRIVATE_KEY ?? '').replace(/\\n/g, '\n'),
     googleApplicationCredentials: process.env.GOOGLE_APPLICATION_CREDENTIALS ?? '',
   },
-  devAuthBypass: parseBoolean(process.env.DEV_AUTH_BYPASS, false),
+  devAuthBypass,
 } as const;

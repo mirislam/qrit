@@ -132,6 +132,7 @@ export function SavedCodesView({
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" />
             <input
               type="search"
+              aria-label="Search saved codes"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by title or payload..."
@@ -144,6 +145,7 @@ export function SavedCodesView({
               <button
                 key={f.id}
                 type="button"
+                aria-pressed={filter === f.id}
                 onClick={() => setFilter(f.id)}
                 className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
                   filter === f.id
@@ -233,9 +235,9 @@ export function SavedCodesView({
                 </h2>
                 <p
                   className="mt-0.5 truncate text-xs text-[var(--text-secondary)]"
-                  title={item.payload}
+                  title={item.presetType === 'wifi' ? undefined : item.payload}
                 >
-                  {item.payload}
+                  {item.presetType === 'wifi' ? 'Wi-Fi credentials hidden' : item.payload}
                 </p>
                 <p className="mt-1.5 text-[11px] text-[var(--text-secondary)]/80">
                   Saved {formatDate(item.createdAt)}
@@ -292,7 +294,7 @@ export function SavedCodesView({
                   {inspectTarget.title}
                 </h1>
                 <p className="mt-0.5 break-all text-xs text-[var(--text-secondary)]">
-                  {inspectTarget.payload}
+                  {inspectTarget.presetType === 'wifi' ? 'This QR code contains network details.' : inspectTarget.payload}
                 </p>
               </div>
               <form method="dialog">

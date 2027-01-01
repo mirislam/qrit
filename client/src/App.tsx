@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
-import { AdBanner } from './components/AdBanner';
 import { GeneratorView } from './components/GeneratorView';
 import { Header } from './components/Header';
 import { HistoryView } from './components/HistoryView';
@@ -19,7 +17,20 @@ import {
 import type { ActiveTab, HistoryEntry, SavedQrCode, ToastMessage } from './types';
 
 export default function App() {
-  const { user, loading: authLoading } = useAuth();
+  const { user } = useAuth();
+  // Preserve the editor on guest → account. Discard drafts, toasts and pending
+  // account state together on logout or a switch to a different identity.
+  const uid = user?.uid;
+  const [session, setSession] = useState({ uid, key: 0 });
+  if (session.uid !== uid) {
+    setSession({ uid, key: session.key + (session.uid ? 1 : 0) });
+  }
+  return <Workspace key={session.key} />;
+}
+
+function Workspace() {
+  const { user, loading } = useAuth();
+  const [showLogin, setShowLogin] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('generator');
 
   const [savedItems, setSavedItems] = useState<SavedQrCode[]>([]);
@@ -77,14 +88,16 @@ export default function App() {
       setQuotaCount(0);
       return;
     }
+    setShowLogin(false);
     refreshSaved();
     refreshHistory();
   }, [user, refreshSaved, refreshHistory]);
 
   const handleSaveQr = useCallback(
     async (input: CreateQrCodeInput): Promise<boolean> => {
+      if (!user) return false;
       try {
-        const res = await createQrCode(input);
+        const res = await createQrCode(input, user.uid);
         setSavedItems((prev) => [res.item, ...prev]);
         setQuotaCount(res.count);
         setQuotaLimit(res.limit);
@@ -96,7 +109,7 @@ export default function App() {
         return false;
       }
     },
-    [notify, refreshHistory]
+    [notify, refreshHistory, user]
   );
 
   const handleDeleteQr = useCallback(
@@ -137,61 +150,54 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <AdBanner />
       <Header
+        onSignIn={() => setShowLogin(true)}
         activeTab={activeTab}
         onTabChange={setActiveTab}
         quotaCount={quotaCount}
         quotaLimit={quotaLimit}
       />
 
-      {authLoading ? (
-        <main className="flex flex-1 items-center justify-center p-12">
-          <div className="flex items-center gap-3 text-sm font-medium text-[var(--text-secondary)]">
-            <Loader2 className="h-5 w-5 animate-spin text-violet-500" />
-            Checking sign-in status...
-          </div>
-        </main>
-      ) : !user ? (
-        <LoginGate />
-      ) : (
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 sm:py-9">
-          <div hidden={activeTab !== 'generator'}>
-            <GeneratorView
-              quotaCount={quotaCount}
-              quotaLimit={quotaLimit}
-              onSave={handleSaveQr}
-              onOpenSaved={() => setActiveTab('saved')}
-              onNotify={notify}
-            />
-          </div>
+      {!user && showLogin && <LoginGate onClose={() => setShowLogin(false)} />}
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 sm:py-9">
+        <div hidden={activeTab !== 'generator'}>
+          <GeneratorView
+            quotaCount={quotaCount}
+            quotaLimit={quotaLimit}
+            signedIn={Boolean(user)}
+            checkingAuth={loading}
+            onSignIn={() => setShowLogin(true)}
+            onSave={handleSaveQr}
+            onOpenSaved={() => setActiveTab('saved')}
+            onNotify={notify}
+          />
+        </div>
 
-          {activeTab === 'saved' && (
-            <SavedCodesView
-              items={savedItems}
-              loading={loadingSaved}
-              quotaLimit={quotaLimit}
-              onDownload={handleDownloadQr}
-              onDelete={handleDeleteQr}
-              onGoToGenerator={() => setActiveTab('generator')}
-            />
-          )}
+        {user && activeTab === 'saved' && (
+          <SavedCodesView
+            items={savedItems}
+            loading={loadingSaved}
+            quotaLimit={quotaLimit}
+            onDownload={handleDownloadQr}
+            onDelete={handleDeleteQr}
+            onGoToGenerator={() => setActiveTab('generator')}
+          />
+        )}
 
-          {activeTab === 'history' && (
-            <HistoryView
-              items={historyItems}
-              loading={loadingHistory}
-              onRefresh={refreshHistory}
-              onDownloadById={handleDownloadById}
-            />
-          )}
-        </main>
-      )}
+        {user && activeTab === 'history' && (
+          <HistoryView
+            items={historyItems}
+            loading={loadingHistory}
+            onRefresh={refreshHistory}
+            onDownloadById={handleDownloadById}
+          />
+        )}
+      </main>
 
       <footer className="border-t border-[var(--border-subtle)] py-5 text-center text-xs text-[var(--text-secondary)]">
         <p>
           QR it · Free QR Code Generator · Up to {quotaLimit} saved codes per Google
-          account · Stored securely with MySQL &amp; local file storage
+          account
         </p>
       </footer>
 

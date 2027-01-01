@@ -73,12 +73,24 @@ export function buildPresetPayload(preset: PresetType, inputs: PresetInputs): st
     }
     case 'phone': {
       const cleaned = inputs.phone.trim();
-      if (!cleaned) return '';
+      if (!/\d/.test(cleaned)) return '';
       return `tel:${cleaned.replace(/[^\d+]/g, '')}`;
     }
     default:
       return '';
   }
+}
+
+export function hasLowContrast(fg: string, end: string | null, bg: string): boolean {
+  function luminance(hex: string): number {
+    const [r, g, b] = [1, 3, 5].map(offset => {
+      const c = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  // A warning heuristic, not a scan guarantee. Inverted codes also warrant a check.
+  return (luminance(bg) + 0.05) / (Math.max(luminance(fg), luminance(end ?? fg)) + 0.05) < 3;
 }
 
 function isInFinderPattern(row: number, col: number, count: number): boolean {
@@ -88,30 +100,11 @@ function isInFinderPattern(row: number, col: number, count: number): boolean {
   return inTopLeft || inTopRight || inBottomLeft;
 }
 
-function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-): void {
-  const radius = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.arcTo(x + w, y, x + w, y + h, radius);
-  ctx.arcTo(x + w, y + h, x, y + h, radius);
-  ctx.arcTo(x, y + h, x, y, radius);
-  ctx.arcTo(x, y, x + w, y, radius);
-  ctx.closePath();
-}
-
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Could not load embedded logo image.'));
+    img.onerror = () => reject(new Error('Could not render the QR image.'));
     img.src = src;
   });
 }
@@ -157,7 +150,7 @@ function buildSvgString(params: {
   const defsParts: string[] = [];
   if (useGradient && fgGradientEnd) {
     defsParts.push(
-      `<linearGradient id="qr-fg-grad" x1="0%" y1="0%" x2="100%" y2="100%">` +
+      `<linearGradient id="qr-fg-grad" gradientUnits="userSpaceOnUse" x1="0%" y1="0%" x2="100%" y2="100%">` +
         `<stop offset="0%" stop-color="${escapeXmlAttr(fgColor)}" />` +
         `<stop offset="100%" stop-color="${escapeXmlAttr(fgGradientEnd)}" />` +
       `</linearGradient>`
@@ -178,12 +171,11 @@ function buildSvgString(params: {
         const cy = (y + cellSize / 2).toFixed(2);
         const radius = (cellSize * 0.44).toFixed(2);
         shapes.push(`<circle cx="${cx}" cy="${cy}" r="${radius}" />`);
-      } else if (dotStyle === 'rounded' || (dotStyle === 'dots' && finder)) {
-        const inset = finder ? 0 : cellSize * 0.04;
-        const w = (cellSize - inset * 2).toFixed(2);
-        const rx = (cellSize * (finder ? 0.22 : 0.34)).toFixed(2);
+      } else if (dotStyle === 'rounded' && !finder) {
+        const w = (cellSize + 0.35).toFixed(2);
+        const rx = (cellSize * 0.27).toFixed(2);
         shapes.push(
-          `<rect x="${(x + inset).toFixed(2)}" y="${(y + inset).toFixed(2)}" width="${w}" height="${w}" rx="${rx}" />`
+          `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w}" height="${w}" rx="${rx}" />`
         );
       } else {
         // Add tiny bleed to prevent hairline gaps in SVG viewers
@@ -197,7 +189,8 @@ function buildSvgString(params: {
 
   let logoMarkup = '';
   if (logoDataUrl) {
-    const logoBoxSize = size * logoSizeRatio;
+    // Size the badge relative to the data area, excluding the quiet zone.
+    const logoBoxSize = moduleCount * cellSize * logoSizeRatio;
     const pad = Math.max(10, logoBoxSize * 0.14);
     const badgeSize = logoBoxSize + pad * 2;
     const badgeX = (size - badgeSize) / 2;
@@ -231,6 +224,9 @@ function buildSvgString(params: {
 }
 
 export async function renderQrCode(options: QrRenderOptions): Promise<QrRenderResult> {
+  if (!options.payload || options.payload.length > 4000 || new TextEncoder().encode(options.payload).length > 4000) {
+    throw new Error('QR content exceeds the supported size.');
+  }
   const size = options.size ?? 1024;
   const ecl: ErrorCorrectionLevel = options.logoDataUrl
     ? 'H'
@@ -247,94 +243,6 @@ export async function renderQrCode(options: QrRenderOptions): Promise<QrRenderRe
 
   const getModule = (r: number, c: number): boolean => Boolean(qr.modules.get(r, c));
 
-  // Draw PNG on offscreen canvas
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    throw new Error('Could not initialize 2D canvas context.');
-  }
-
-  // Background
-  ctx.fillStyle = options.bgColor;
-  ctx.fillRect(0, 0, size, size);
-
-  // Foreground fill (solid or vibrant diagonal gradient)
-  if (options.fgGradientEnd && options.fgGradientEnd !== options.fgColor) {
-    const grad = ctx.createLinearGradient(0, 0, size, size);
-    grad.addColorStop(0, options.fgColor);
-    grad.addColorStop(1, options.fgGradientEnd);
-    ctx.fillStyle = grad;
-  } else {
-    ctx.fillStyle = options.fgColor;
-  }
-
-  for (let r = 0; r < moduleCount; r++) {
-    for (let c = 0; c < moduleCount; c++) {
-      if (!getModule(r, c)) continue;
-      const x = quietZone + c * cellSize;
-      const y = quietZone + r * cellSize;
-      const finder = isInFinderPattern(r, c, moduleCount);
-
-      if (options.dotStyle === 'dots' && !finder) {
-        ctx.beginPath();
-        ctx.arc(x + cellSize / 2, y + cellSize / 2, cellSize * 0.44, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (options.dotStyle === 'rounded' || (options.dotStyle === 'dots' && finder)) {
-        const inset = finder ? 0 : cellSize * 0.04;
-        const w = cellSize - inset * 2;
-        const radius = cellSize * (finder ? 0.22 : 0.34);
-        drawRoundedRect(ctx, x + inset, y + inset, w, w, radius);
-        ctx.fill();
-      } else {
-        ctx.fillRect(x, y, cellSize + 0.4, cellSize + 0.4);
-      }
-    }
-  }
-
-  // Embed optional logo with rounded protective badge
-  if (options.logoDataUrl) {
-    const img = await loadImage(options.logoDataUrl);
-    const logoBoxSize = size * options.logoSizeRatio;
-    const pad = Math.max(10, logoBoxSize * 0.14);
-    const badgeSize = logoBoxSize + pad * 2;
-    const badgeX = (size - badgeSize) / 2;
-    const badgeY = (size - badgeSize) / 2;
-    const logoX = (size - logoBoxSize) / 2;
-    const logoY = (size - logoBoxSize) / 2;
-
-    ctx.fillStyle = options.bgColor;
-    drawRoundedRect(ctx, badgeX, badgeY, badgeSize, badgeSize, badgeSize * 0.22);
-    ctx.fill();
-
-    // Subtle crisp ring around badge
-    ctx.strokeStyle = 'rgba(0,0,0,0.06)';
-    ctx.lineWidth = Math.max(2, size * 0.002);
-    ctx.stroke();
-
-    // Center-crop image into rounded square
-    ctx.save();
-    drawRoundedRect(ctx, logoX, logoY, logoBoxSize, logoBoxSize, logoBoxSize * 0.16);
-    ctx.clip();
-
-    const imgRatio = img.width / (img.height || 1);
-    let drawW = logoBoxSize;
-    let drawH = logoBoxSize;
-    let drawX = logoX;
-    let drawY = logoY;
-    if (imgRatio > 1) {
-      drawW = logoBoxSize * imgRatio;
-      drawX = logoX - (drawW - logoBoxSize) / 2;
-    } else if (imgRatio < 1) {
-      drawH = logoBoxSize / imgRatio;
-      drawY = logoY - (drawH - logoBoxSize) / 2;
-    }
-    ctx.drawImage(img, drawX, drawY, drawW, drawH);
-    ctx.restore();
-  }
-
-  const pngDataUrl = canvas.toDataURL('image/png');
   const svgContent = buildSvgString({
     size,
     quietZone,
@@ -349,7 +257,20 @@ export async function renderQrCode(options: QrRenderOptions): Promise<QrRenderRe
     logoSizeRatio: options.logoSizeRatio,
   });
 
-  return { pngDataUrl, svgContent, moduleCount };
+  // Use one geometry for both formats. Rasterizing the SVG as a whole avoids
+  // anti-aliased seams between adjacent canvas fills at fractional cell sizes.
+  const url = URL.createObjectURL(new Blob([svgContent], { type: 'image/svg+xml' }));
+  try {
+    const image = await loadImage(url);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Could not initialize 2D canvas context.');
+    ctx.drawImage(image, 0, 0, size, size);
+    return { pngDataUrl: canvas.toDataURL('image/png'), svgContent, moduleCount };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export function triggerDownloadDataUrl(dataUrl: string, filename: string): void {

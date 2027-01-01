@@ -65,7 +65,7 @@ export function HistoryView({
             Generation History
           </h1>
           <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
-            Complete audit log of your QR code generations, downloads, and deletions.
+            Latest 200 saves, account downloads and deletions.
           </p>
         </div>
 
@@ -93,7 +93,7 @@ export function HistoryView({
           </div>
           <h2 className="font-display text-lg font-bold">No activity yet</h2>
           <p className="mt-1 max-w-sm text-sm text-[var(--text-secondary)]">
-            Once you generate, download, or delete QR codes, every event will appear here.
+            Save a QR code to start your account history.
           </p>
         </div>
       ) : (

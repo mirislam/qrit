@@ -1,16 +1,8 @@
+import { SaxesParser } from 'saxes';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config.js';
-
-const LOGO_MIME_TO_EXT: Record<string, string> = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/jpg': 'jpg',
-  'image/webp': 'webp',
-  'image/gif': 'gif',
-  'image/svg+xml': 'svg',
-};
 
 const MAX_PNG_BYTES = 4 * 1024 * 1024; // 4 MB
 const MAX_SVG_BYTES = 3 * 1024 * 1024; // 3 MB
@@ -31,30 +23,50 @@ function assertInsideStorage(targetPath: string): string {
   return resolved;
 }
 
+// Accept only the vocabulary produced by client/src/lib/qrGenerator.ts.
+// Reject unknown markup rather than attempting to rewrite uploaded XML.
+const elements = new Set(['svg', 'defs', 'linearGradient', 'stop', 'clipPath', 'rect', 'g', 'circle', 'image']);
+const attributes = new Set([
+  'viewBox', 'width', 'height', 'role', 'aria-label', 'id', 'x1', 'x2', 'y1', 'y2',
+  'gradientUnits', 'offset', 'x', 'y', 'cx', 'cy', 'r', 'rx', 'preserveAspectRatio',
+]);
+
 export function sanitizeSvg(rawSvg: string): string {
-  let svg = rawSvg.trim();
-  if (!/^<svg[\s>]/i.test(svg) && !/^<\?xml[\s\S]*?<svg[\s>]/i.test(svg)) {
-    throw new Error('Invalid SVG content: root <svg> element not found.');
-  }
-
-  // Strip XML processing instructions except standard <?xml ...?>
-  svg = svg.replace(/<!DOCTYPE[\s\S]*?>/gi, '');
-  // Remove <script>, <foreignObject>, <iframe>, <object>, <embed> blocks
-  svg = svg.replace(/<(script|foreignObject|iframe|object|embed)\b[\s\S]*?<\/\1>/gi, '');
-  svg = svg.replace(/<(script|foreignObject|iframe|object|embed)\b[^>]*\/?>/gi, '');
-  // Remove inline event handler attributes (on*)
-  svg = svg.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-  // Neutralize javascript: URLs inside href/xlink:href
-  svg = svg.replace(
-    /((?:xlink:)?href\s*=\s*["'])\s*javascript:[^"']*(["'])/gi,
-    '$1#$2'
-  );
-
-  const bytes = Buffer.byteLength(svg, 'utf8');
-  if (bytes > MAX_SVG_BYTES) {
+  const svg = rawSvg.trim();
+  if (Buffer.byteLength(svg, 'utf8') > MAX_SVG_BYTES) {
     throw new Error('SVG content exceeds maximum allowed size (3 MB).');
   }
 
+  const invalid = (): never => { throw new Error('Invalid QR SVG.'); };
+  const parser = new SaxesParser();
+  let depth = 0;
+  let images = 0;
+  parser.on('error', invalid);
+  parser.on('doctype', invalid);
+  parser.on('processinginstruction', invalid);
+  parser.on('cdata', invalid);
+  parser.on('text', text => { if (text.trim()) invalid(); });
+  parser.on('opentag', tag => {
+    if (!elements.has(tag.name) || ++depth > 8) invalid();
+    if ((depth === 1) !== (tag.name === 'svg')) invalid();
+    if (tag.name === 'image' && ++images > 1) invalid();
+    for (const [key, value] of Object.entries(tag.attributes)) {
+      if (key === 'xmlns') {
+        if (value !== 'http://www.w3.org/2000/svg') invalid();
+      } else if (key === 'href') {
+        if (tag.name !== 'image') invalid();
+        decodeLogoDataUrl(value);
+      } else if (key === 'fill' || key === 'stop-color') {
+        if (!/^#[0-9a-f]{6}$/i.test(value) && value !== 'url(#qr-fg-grad)') invalid();
+      } else if (key === 'clip-path') {
+        if (value !== 'url(#qr-logo-clip)') invalid();
+      } else if (!attributes.has(key) || !/^[\w. %+-]{1,80}$/.test(value)) {
+        invalid();
+      }
+    }
+  });
+  parser.on('closetag', () => { depth--; });
+  parser.write(svg).close();
   return svg;
 }
 
@@ -67,8 +79,14 @@ export function decodePngDataUrl(dataUrl: string): Buffer {
   if (buffer.length > MAX_PNG_BYTES) {
     throw new Error('PNG image exceeds maximum allowed size (4 MB).');
   }
-  if (buffer.length < PNG_MAGIC.length || !buffer.subarray(0, 8).equals(PNG_MAGIC)) {
+  if (buffer.length < 33 || !buffer.subarray(0, 8).equals(PNG_MAGIC) ||
+      buffer.toString('ascii', 12, 16) !== 'IHDR') {
     throw new Error('Uploaded PNG data failed magic-byte validation.');
+  }
+  const width = buffer.readUInt32BE(16);
+  const height = buffer.readUInt32BE(20);
+  if (!width || !height || width > 4096 || height > 4096) {
+    throw new Error('Invalid PNG dimensions.');
   }
   return buffer;
 }
@@ -76,26 +94,12 @@ export function decodePngDataUrl(dataUrl: string): Buffer {
 export function decodeLogoDataUrl(
   dataUrl: string
 ): { buffer: Buffer; ext: string } {
-  const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/.exec(
-    dataUrl.trim()
-  );
-  if (!match) {
-    throw new Error('Invalid logo image data URL.');
-  }
-  const mime = match[1].toLowerCase();
-  const ext = LOGO_MIME_TO_EXT[mime];
-  if (!ext) {
-    throw new Error(`Unsupported logo image type: ${mime}`);
-  }
-  let buffer = Buffer.from(match[2], 'base64');
+  // New uploads contain only the rasterized snapshot, never the original SVG.
+  const buffer = decodePngDataUrl(dataUrl);
   if (buffer.length > MAX_LOGO_BYTES) {
     throw new Error('Embedded logo exceeds maximum allowed size (2 MB).');
   }
-  if (ext === 'svg') {
-    const cleaned = sanitizeSvg(buffer.toString('utf8'));
-    buffer = Buffer.from(cleaned, 'utf8');
-  }
-  return { buffer, ext };
+  return { buffer, ext: 'png' };
 }
 
 export interface SavedFilePaths {

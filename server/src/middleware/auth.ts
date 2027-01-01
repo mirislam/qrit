@@ -1,4 +1,5 @@
 import admin from 'firebase-admin';
+import type { ResultSetHeader } from 'mysql2/promise';
 import type { NextFunction, Request, Response } from 'express';
 import { config } from '../config.js';
 import { getPool } from '../db.js';
@@ -59,9 +60,9 @@ function initFirebaseAdmin(): void {
         console.warn('[auth] DEV_AUTH_BYPASS=true is active (local development only).');
       }
     }
-  } catch (err) {
+  } catch {
     firebaseConfigured = false;
-    console.error('[auth] Failed to initialize Firebase Admin:', err);
+    console.error('[auth] Failed to initialize Firebase Admin.');
   }
 }
 
@@ -71,18 +72,18 @@ export function isFirebaseAdminReady(): boolean {
   return firebaseConfigured;
 }
 
-async function upsertUser(user: AuthUser): Promise<void> {
+async function registerUser(user: AuthUser): Promise<boolean> {
   const db = getPool();
-  await db.query(
-    `INSERT INTO users (id, email, display_name, photo_url)
-     VALUES (?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE
-       email = VALUES(email),
-       display_name = VALUES(display_name),
-       photo_url = VALUES(photo_url),
-       last_login_at = CURRENT_TIMESTAMP`,
-    [user.uid, user.email, user.displayName, user.photoURL]
+  // The original schema uses a case-insensitive primary key. Never update a
+  // different Firebase identity on a collation collision. mysql2 enables
+  // FOUND_ROWS by default, so repeat logins count even if nothing changed.
+  await db.query('INSERT INTO users (id) VALUES (?) ON DUPLICATE KEY UPDATE id = id', [user.uid]);
+  const [result] = await db.query<ResultSetHeader>(
+    `UPDATE users SET email = ?, display_name = ?, photo_url = ?, last_login_at = CURRENT_TIMESTAMP
+     WHERE id = ? AND CAST(id AS BINARY) = CAST(? AS BINARY)`,
+    [user.email, user.displayName, user.photoURL, user.uid, user.uid]
   );
+  return result.affectedRows === 1;
 }
 
 export async function requireAuth(
@@ -90,55 +91,45 @@ export async function requireAuth(
   res: Response,
   next: NextFunction
 ): Promise<void> {
-  const authHeader = req.headers.authorization;
-  const token =
-    authHeader && authHeader.startsWith('Bearer ')
-      ? authHeader.slice(7).trim()
-      : '';
-
-  if (config.devAuthBypass && (!token || token === 'dev-bypass-token')) {
-    const devUser: AuthUser = {
-      uid: 'dev-local-user',
-      email: 'dev@qr-it.local',
-      displayName: 'Local Developer',
-      photoURL: null,
-    };
-    try {
-      await upsertUser(devUser);
-      req.user = devUser;
-      next();
-    } catch (err) {
-      next(err);
-    }
-    return;
-  }
-
-  if (!firebaseConfigured) {
-    res.status(503).json({
-      error:
-        'Firebase Admin is not configured on the server. Configure service account credentials in server/.env or enable DEV_AUTH_BYPASS=true for local development.',
-    });
-    return;
-  }
-
+  const header = req.headers.authorization;
+  const token = header?.startsWith('Bearer ') ? header.slice(7).trim() : '';
   if (!token) {
     res.status(401).json({ error: 'Authentication required. Please sign in with Google.' });
     return;
   }
 
-  try {
-    const decoded = await admin.auth().verifyIdToken(token);
-    const user: AuthUser = {
-      uid: decoded.uid,
-      email: decoded.email ?? null,
-      displayName: decoded.name ?? null,
-      photoURL: decoded.picture ?? null,
+  let user: AuthUser;
+  if (config.devAuthBypass && token === 'dev-bypass-token') {
+    user = {
+      uid: 'dev-local-user',
+      email: 'dev@qr-it.local',
+      displayName: 'Local Developer',
+      photoURL: null,
     };
-    await upsertUser(user);
-    req.user = user;
-    next();
-  } catch (err) {
-    console.warn('[auth] Token verification failed:', (err as Error).message);
-    res.status(401).json({ error: 'Invalid or expired authentication token.' });
+  } else {
+    if (!firebaseConfigured) {
+      res.status(503).json({ error: 'Account services are unavailable.' });
+      return;
+    }
+    try {
+      const decoded = await admin.auth().verifyIdToken(token);
+      user = {
+        uid: decoded.uid,
+        email: decoded.email ?? null,
+        displayName: decoded.name ?? null,
+        photoURL: decoded.picture ?? null,
+      };
+    } catch {
+      res.status(401).json({ error: 'Invalid or expired authentication token.' });
+      return;
+    }
   }
+
+  if (!(await registerUser(user))) {
+    res.status(403).json({ error: 'Account identity does not match.' });
+    return;
+  }
+  req.user = user;
+  res.setHeader('Cache-Control', 'private, no-store');
+  next();
 }

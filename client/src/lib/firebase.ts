@@ -17,7 +17,7 @@ const firebaseConfig = {
 };
 
 export const isDevAuthBypass =
-  String(import.meta.env.VITE_DEV_AUTH_BYPASS ?? 'false').toLowerCase() === 'true';
+  import.meta.env.DEV && /^(true|1)$/i.test(String(import.meta.env.VITE_DEV_AUTH_BYPASS).trim());
 
 export const isFirebaseConfigured = Boolean(
   firebaseConfig.apiKey &&
@@ -60,10 +60,12 @@ export function subscribeToAuth(callback: (user: User | null) => void): () => vo
   return onAuthStateChanged(auth, callback);
 }
 
-export async function getIdToken(): Promise<string | null> {
+export async function getIdToken(expectedUid?: string): Promise<string | null> {
   if (isDevAuthBypass && !auth?.currentUser) {
-    return 'dev-bypass-token';
+    return !expectedUid || expectedUid === 'dev-local-user' ? 'dev-bypass-token' : null;
   }
-  if (!auth?.currentUser) return null;
-  return auth.currentUser.getIdToken();
+  const user = auth?.currentUser;
+  if (!user || (expectedUid && user.uid !== expectedUid)) return null;
+  const token = await user.getIdToken();
+  return auth?.currentUser === user ? token : null;
 }

@@ -17,6 +17,7 @@ import {
 import type { ActiveTab } from '../types';
 
 interface HeaderProps {
+  onSignIn: () => void;
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
   quotaCount: number;
@@ -24,12 +25,13 @@ interface HeaderProps {
 }
 
 export function Header({
+  onSignIn,
   activeTab,
   onTabChange,
   quotaCount,
   quotaLimit,
 }: HeaderProps) {
-  const { user, signOut } = useAuth();
+  const { user, loading, signOut } = useAuth();
   const [scheme, setScheme] = useState<ResolvedScheme>(() => getResolvedScheme());
 
   useEffect(() => {
@@ -91,14 +93,15 @@ export function Header({
                 <button
                   key={item.id}
                   type="button"
+                  aria-pressed={isActive}
                   onClick={() => onTabChange(item.id)}
-                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all sm:flex-none sm:text-sm ${
+                  className={`flex flex-1 items-center justify-center gap-1 rounded-xl px-1 py-2 text-xs sm:gap-1.5 sm:px-3.5 font-semibold transition-all sm:flex-none sm:text-sm ${
                     isActive
                       ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-md shadow-violet-500/25'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <Icon className="h-4 w-4 shrink-0" />
+                  <Icon className="hidden h-4 w-4 shrink-0 sm:block" />
                   <span>{item.label}</span>
                   {item.badge && (
                     <span
@@ -152,6 +155,15 @@ export function Header({
             {scheme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 
+          {!user && !loading && (
+            <button
+              type="button"
+              onClick={onSignIn}
+              className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+            >
+              Sign in
+            </button>
+          )}
           {user && (
             <div className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] py-1 pl-1.5 pr-2">
               {user.photoURL ? (
